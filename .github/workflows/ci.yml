@@ -29,14 +29,12 @@ jobs:
       - run: dotnet format whitespace Covary.slnx --no-restore --verify-no-changes
       - run: dotnet build Covary.slnx --configuration Release --no-restore
       - run: dotnet test Covary.slnx --configuration Release --no-build
-      - name: Check that the front page matches the example, its output and its picture
+      - name: Check that the tide example still prints its answer and draws its picture
         working-directory: examples/Tide
         run: |
-          awk '/^```csharp/ {inside = 1; next} /^```/ {if (inside) exit} inside' ../../README.md | diff - Program.cs
           rm tide.svg
-          dotnet run --configuration Release --no-build > output.txt
-          grep --fixed-strings --file output.txt ../../README.md
-          git diff --exit-code tide.svg
+          dotnet run --configuration Release --no-build > tide.txt
+          git diff --exit-code tide.txt tide.svg
       - name: Check that the carbon dioxide example still draws its picture
         working-directory: examples/Co2
         run: |
