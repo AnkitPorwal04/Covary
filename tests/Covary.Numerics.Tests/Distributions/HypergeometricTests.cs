@@ -102,6 +102,9 @@ public class HypergeometricTests
 
         Assert.Equal(50, items.Quantile(1));
         Assert.True(items.Quantile(Math.BitDecrement(1)) < 50);
+
+        // a hand of 5 cards has at most 5 of the 13 hearts
+        Assert.Equal(5, new Hypergeometric(population: 52, successes: 13, sampleSize: 5).Quantile(1));
     }
 
     [Fact]
