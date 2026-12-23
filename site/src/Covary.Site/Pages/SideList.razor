@@ -1,0 +1,22 @@
+@* One box beside a page. A wide screen shows it open, without its summary. *@
+<details class="@($"text-small leading-snug print:hidden max-md:open:col-span-2 {WhenWide} {Class}")">
+    <summary class="min-h-11 border-y border-line md:supports-[selector(::details-content)]:hidden">@Name</summary>
+    <nav aria-label="@Name">
+        @ChildContent
+    </nav>
+</details>
+
+@code {
+    private const string WhenWide =
+        "md:sticky md:top-6 md:max-h-[calc(100vh-1.5rem)] md:self-start md:overflow-y-auto " +
+        "md:details-content:[content-visibility:visible]";
+
+    [Parameter, EditorRequired]
+    public required string Name { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter, EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+}

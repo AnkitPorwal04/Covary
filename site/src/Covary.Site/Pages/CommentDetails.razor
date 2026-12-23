@@ -1,0 +1,26 @@
+@* What an XML comment says below its summary. *@
+@foreach (var (name, text) in Comment.Parameters)
+{
+    <p><code>@name</code>: @((MarkupString)text)</p>
+}
+@if (Comment.Returns != "")
+{
+    <p>Returns: @((MarkupString)Comment.Returns)</p>
+}
+@if (Comment.Remarks != "")
+{
+    <div class="*:my-2">@((MarkupString)Comment.Remarks)</div>
+}
+@if (Comment.Example != "")
+{
+    <div class="*:my-2">@((MarkupString)Comment.Example)</div>
+}
+@foreach (var (type, text) in Comment.Exceptions)
+{
+    <p>Throws @((MarkupString)type): @((MarkupString)text)</p>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public required LibraryComment Comment { get; set; }
+}

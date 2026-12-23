@@ -1,0 +1,318 @@
+// Opens the finished site in Chrome, and tests what only a browser shows. Chrome must be installed.
+// From the top folder, with the site in the folder out: dotnet run site/tests/TestInBrowser.cs out
+// GenerateProgramFile is false, because the test packages of this folder would add a program of their own.
+#:sdk Microsoft.NET.Sdk.Web
+#:property EnableDefaultContentItems=false
+#:property EnableDefaultRunWorkingDirectory=false
+#:property GenerateProgramFile=false
+
+using System.Diagnostics;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.FileProviders;
+
+const string Lesson = "/probability/binomial-distribution/";
+var folder = Path.GetFullPath(args[0]);
+
+// ----- the site, on a server that can lose the runtime -----
+
+var isCut = false;
+var builder = WebApplication.CreateSlimBuilder();
+builder.Logging.ClearProviders();
+await using var server = builder.Build();
+server.Urls.Add("http://127.0.0.1:0");
+server.Use((context, next) =>
+{
+    if (!isCut || !context.Request.Path.StartsWithSegments("/_framework")) return next(context);
+    context.Abort();
+    return Task.CompletedTask;
+});
+server.UseFileServer(new FileServerOptions
+{
+    FileProvider = new PhysicalFileProvider(folder),
+    StaticFileOptions = { ServeUnknownFileTypes = true },
+});
+await server.StartAsync();
+
+// ----- the tests -----
+
+await using var chrome = await Chrome.Start(server.Urls.First());
+var pages = Directory.GetFiles(folder, "*.html", SearchOption.AllDirectories)
+    .Select(file => "/" + Path.GetRelativePath(folder, file).Replace("index.html", "")).Order().ToList();
+var tests = new (string Name, Func<Task> Run)[]
+{
+    ("Every page fits a phone, and has its fonts and no errors", EveryPage),
+    ("A slider changes the figure, and goes back to what was built", Slider),
+    ("A value that throws puts the slider back, and the next value works", ValueThatThrows),
+    ("A lost connection leaves the figure, and the next move tries again", LostConnection),
+    ("The search finds a type, and Back returns to the results", Search),
+};
+
+var failures = 0;
+foreach (var (name, run) in tests)
+{
+    var watch = Stopwatch.StartNew();
+    try
+    {
+        await run();
+    }
+    catch (Exception mistake)
+    {
+        chrome.Errors.Add(mistake.Message);
+    }
+
+    var result = chrome.Errors.Count == 0 ? "passed" : "FAILED";
+    Console.WriteLine($"{result} in {watch.Elapsed.TotalSeconds:F1} s: {name}");
+    chrome.Errors.ForEach(Console.WriteLine);
+    if (chrome.Errors.Count > 0) failures++;
+    chrome.Errors.Clear();
+}
+return failures == 0 ? 0 : 1;
+
+async Task EveryPage()
+{
+    await chrome.Send("Emulation.setDeviceMetricsOverride",
+        new() { ["width"] = 360, ["height"] = 800, ["deviceScaleFactor"] = 1, ["mobile"] = false });
+    foreach (var page in pages)
+    {
+        await chrome.Open(page);
+        var width = (int)(await chrome.Run("document.documentElement.scrollWidth"))!;
+        if (width > 360) chrome.Errors.Add($"{page} is {width} pixels wide");
+
+        // the first font that each symbol asks for, if it is not one of KaTeX that has loaded
+        var missing = (string)(await chrome.Run("""
+            (() => {
+                const loaded = [...document.fonts].filter(font => font.status === "loaded").map(font => font.family);
+                const fonts = [...document.querySelectorAll(".katex-html *")]
+                    .filter(part => [...part.childNodes].some(node => node.nodeType === Node.TEXT_NODE))
+                    .map(part => getComputedStyle(part).fontFamily.split(",")[0]);
+                return [...new Set(fonts)]
+                    .filter(font => !font.startsWith("KaTeX_") || !loaded.includes(font)).join();
+            })()
+            """))!;
+        if (missing != "") chrome.Errors.Add($"{page} has equations in {missing}, which is not a loaded font of KaTeX");
+    }
+}
+
+async Task Slider()
+{
+    await OpenLesson();
+    await Move("0.75");
+    await chrome.Expect("figure() !== built && say() === ''");
+
+    // each value has a figure of its own, and not the one of the value before it
+    await chrome.Run("const first = figure()");
+    await Move("0.5");
+    await chrome.Expect("figure() !== built && figure() !== first");
+    await Move("0.75");
+    await chrome.Expect("figure() === first");
+    await Move("0.6");
+    await chrome.Expect("figure() === built");
+}
+
+async Task ValueThatThrows()
+{
+    // no lesson has a value that throws, and a probability of 2 does
+    await OpenLesson();
+    await chrome.Run("slider.max = 2");
+    await Move("2");
+    await chrome.Expect("say().startsWith('The code fails') && slider.value === '0.6' && figure() === built");
+    await Move("0.75");
+    await chrome.Expect("figure() !== built && say() === ''");
+    chrome.Errors.Clear(); // the page writes to the console what failed
+}
+
+async Task LostConnection()
+{
+    isCut = true;
+    await chrome.Send("Network.setCacheDisabled", new() { ["cacheDisabled"] = true });
+    await OpenLesson();
+    await Move("0.75");
+    await chrome.Expect("say().startsWith('The live version did not load') && figure() === built");
+
+    isCut = false;
+    await Move("0.75");
+    await chrome.Expect("figure() !== built && say() === ''");
+    chrome.Errors.Clear(); // the page writes to the console what failed
+}
+
+async Task Search()
+{
+    const string Found = "document.querySelector('#library ol a')?.textContent === 'Cholesky<T>'";
+    await chrome.Open("/search/");
+    await chrome.Run("""
+        const field = document.getElementById("words");
+        field.value = "cholesky";
+        field.dispatchEvent(new Event("input"));
+        """);
+    await chrome.Expect(Found);
+    await chrome.Run("document.querySelector('#library ol a').click()");
+    await chrome.Expect("location.pathname.endsWith('/cholesky/') && document.querySelector('h1') !== null");
+    await chrome.Run("history.back()");
+    await chrome.Expect($"location.pathname === '/search/' && {Found}");
+}
+
+async Task OpenLesson()
+{
+    await chrome.Open(Lesson);
+    await chrome.Run("""
+        const slider = document.querySelector("[data-slider] input");
+        const say = () => document.querySelector("[data-message]").textContent;
+        const figure = () => [...document.querySelectorAll("[data-result]")].map(result => result.innerHTML).join();
+        const built = figure();
+        """);
+}
+
+Task Move(string value) => chrome.Run($"slider.value = {value}; slider.dispatchEvent(new Event('input'))");
+
+// ----- Chrome -----
+
+/// <summary>A page in Chrome, driven through the DevTools protocol, which sends JSON over a web socket.</summary>
+sealed class Chrome(Process process, string profile, ClientWebSocket socket, string site) : IAsyncDisposable
+{
+    private int _lastId;
+    private string _address = "";
+
+    /// <summary>What went wrong on the pages so far: errors, and requests to another server.</summary>
+    public List<string> Errors { get; } = [];
+
+    public static async Task<Chrome> Start(string site)
+    {
+        var program = OperatingSystem.IsMacOS()
+            ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome";
+        var profile = Directory.CreateTempSubdirectory("covary-chrome-").FullName;
+
+        // without the cache, Back opens a page again, as it does for a reader who was away for long
+        string[] options = ["--headless=new", "--no-first-run", "--disable-features=BackForwardCache",
+            "--remote-debugging-port=0", $"--user-data-dir={profile}"];
+        var process = Process.Start(new ProcessStartInfo(program, options) { RedirectStandardError = true })!;
+
+        // Chrome chooses a free port, and names it: DevTools listening on ws://127.0.0.1:50123/devtools/browser/...
+        var line = "";
+        while (!line.StartsWith("DevTools listening on "))
+        {
+            line = await process.StandardError.ReadLineAsync() ?? throw new InvalidOperationException("Chrome stopped");
+        }
+        _ = process.StandardError.ReadToEndAsync(); // or what Chrome writes later would fill the pipe
+
+        var port = new Uri(line.Split(' ')[^1]).Port;
+        using var http = new HttpClient();
+        using var reply = await http.PutAsync($"http://127.0.0.1:{port}/json/new", null);
+        var page = JsonNode.Parse(await reply.Content.ReadAsStringAsync())!;
+        var socket = new ClientWebSocket();
+        await socket.ConnectAsync(new Uri((string)page["webSocketDebuggerUrl"]!), default);
+
+        var chrome = new Chrome(process, profile, socket, site);
+        foreach (var domain in new[] { "Page", "Runtime", "Log", "Network" }) await chrome.Send($"{domain}.enable");
+        return chrome;
+    }
+
+    /// <summary>Sends a command, and reads up to its answer. Events that come before it are looked at here.</summary>
+    /// <exception cref="TimeoutException">
+    /// There is no answer within 30 seconds, as when a script never ends. This closes the connection too.
+    /// </exception>
+    public async Task<JsonNode> Send(string method, JsonObject? parameters = null)
+    {
+        var id = ++_lastId;
+        var command = new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters ?? [] };
+        var bytes = Encoding.UTF8.GetBytes(command.ToJsonString());
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            await socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, limit.Token);
+            while (true)
+            {
+                var message = await Read(limit.Token);
+                if ((int?)message["id"] == id)
+                    return message["result"] ?? throw new InvalidOperationException($"{method}: {message["error"]}");
+                Note((string?)message["method"], message["params"]);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw new TimeoutException($"{_address} gives no answer. Does a script never end?");
+        }
+    }
+
+    /// <summary>Runs JavaScript in the page, and waits for its promise if it gives one.</summary>
+    public async Task<JsonNode?> Run(string script)
+    {
+        var answer = await Send("Runtime.evaluate",
+            new() { ["expression"] = script, ["awaitPromise"] = true, ["returnByValue"] = true });
+        if (answer["exceptionDetails"] is { } error) throw new InvalidOperationException($"{script}\n{error}");
+        return answer["result"]!["value"];
+    }
+
+    /// <summary>Opens a page of the site, and waits for its scripts, style sheets and fonts.</summary>
+    public async Task Open(string address)
+    {
+        _address = address;
+        await Send("Page.navigate", new() { ["url"] = site + address });
+        await Expect("document.readyState === 'complete'");
+        await Run("document.body.offsetWidth; document.fonts.ready.then(() => { })");
+    }
+
+    /// <summary>Waits until the condition holds, and throws if it does not within 20 seconds.</summary>
+    public async Task Expect(string condition)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                if ((bool)(await Run(condition))!) return;
+            }
+            catch (InvalidOperationException) when (watch.Elapsed.TotalSeconds < 20)
+            {
+                // between two pages there is nothing to run it in
+            }
+
+            if (watch.Elapsed.TotalSeconds > 20)
+                throw new TimeoutException($"Not true on {await Run("location.pathname")}: {condition}");
+            await Task.Delay(10);
+        }
+    }
+
+    private async Task<JsonNode> Read(CancellationToken limit)
+    {
+        using var message = new MemoryStream();
+        var buffer = new byte[65536];
+        WebSocketReceiveResult part;
+        do
+        {
+            part = await socket.ReceiveAsync(buffer, limit);
+            message.Write(buffer, 0, part.Count);
+        }
+        while (!part.EndOfMessage);
+        return JsonNode.Parse(message.ToArray())!;
+    }
+
+    private void Note(string? happened, JsonNode? details)
+    {
+        var isError = happened == "Runtime.exceptionThrown"
+            || (happened == "Runtime.consoleAPICalled" && (string?)details!["type"] == "error")
+            || (happened == "Log.entryAdded" && (string?)details!["entry"]!["level"] == "error");
+        if (isError) Errors.Add($"{happened}: {details!.ToJsonString()}");
+
+        if (happened != "Network.requestWillBeSent") return;
+        var address = (string)details!["request"]!["url"]!;
+        if (address.StartsWith("http") && !address.StartsWith(site)) Errors.Add($"Asks another server: {address}");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        socket.Dispose();
+        process.Kill(entireProcessTree: true);
+        await process.WaitForExitAsync();
+        process.Dispose();
+        try
+        {
+            Directory.Delete(profile, recursive: true);
+        }
+        catch (IOException)
+        {
+            // a part of Chrome can still be writing, and the system clears its temporary files
+        }
+    }
+}

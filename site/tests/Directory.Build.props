@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- The same settings as the tests of the packages. -->
+  <Import Project="../../tests/Directory.Build.props" />
+
+  <!-- The site is not a package, and writes no XML file of its summaries. -->
+  <ItemGroup>
+    <Compile Remove="$(MSBuildThisFileDirectory)../../tests/SummaryTests.cs" />
+  </ItemGroup>
+
+</Project>

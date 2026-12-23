@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Bayesian optimisation for .NET: finds good settings in few tries, when each try is slow or costly, such as an experiment, a simulation or the settings (hyperparameters) of a machine learning model. It says what to try next, you run it, and you report the score.</Description>
+    <PackageTags>bayesian-optimization;optimization;black-box-optimization;hyperparameter-tuning;hyperparameter-optimization;design-of-experiments;expected-improvement;gaussian-process;surrogate-model;machine-learning;simulation;statistics</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Covary.GaussianProcesses/Covary.GaussianProcesses.csproj" />
+    <InternalsVisibleTo Include="Covary.BayesianOptimization.Tests" />
+  </ItemGroup>
+
+</Project>

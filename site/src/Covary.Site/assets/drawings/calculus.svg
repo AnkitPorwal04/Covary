@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="drawing" aria-hidden="true" viewBox="0 0 320 200" stroke-linecap="round" stroke-linejoin="round">
+  <title>Ten thin bars filling the area under a curve</title>
+  <g fill="var(--color-apricot)" stroke="var(--color-ground)" stroke-width="1.5">
+    <rect x="26" y="123.6" width="27" height="56.4"/>
+    <rect x="53" y="79.9" width="27" height="100.1"/>
+    <rect x="80" y="45.5" width="27" height="134.4"/>
+    <rect x="107" y="30.2" width="27" height="149.8"/>
+    <rect x="134" y="36.6" width="27" height="143.4"/>
+    <rect x="161" y="59.1" width="27" height="120.9"/>
+    <rect x="188" y="86" width="27" height="94"/>
+    <rect x="215" y="104" width="27" height="76"/>
+    <rect x="242" y="103.1" width="27" height="76.9"/>
+    <rect x="269" y="80.4" width="27" height="99.6"/>
+  </g>
+  <path d="M26 144.7L30.5 137.9L35 130.8L39.5 123.6L44 116.2L48.5 108.8L53 101.4L57.5 94.1L62 86.9L66.5 79.9L71 73.2L75.5 66.8L80 60.8L84.5 55.3L89 50.1L93.5 45.5L98 41.5L102.5 38L107 35.1L111.5 32.9L116 31.2L120.5 30.2L125 29.9L129.5 30.1L134 30.9L138.5 32.3L143 34.2L147.5 36.6L152 39.5L156.5 42.8L161 46.5L165.5 50.5L170 54.7L174.5 59.1L179 63.6L183.5 68.2L188 72.8L192.5 77.4L197 81.8L201.5 86L206 90L210.5 93.6L215 96.9L219.5 99.7L224 102.1L228.5 104L233 105.3L237.5 106.1L242 106.2L246.5 105.8L251 104.8L255.5 103.1L260 100.8L264.5 97.8L269 94.3L273.5 90.2L278 85.6L282.5 80.4L287 74.8L291.5 68.8L296 62.4" fill="none" stroke="var(--color-blue)" stroke-width="3.5"/>
+  <path d="M20 180H302" fill="none" stroke="var(--color-ink)" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,48 @@
+@* The name of a member with its parameters. A parameter that does not fit goes to the next line whole. *@
+@foreach (var piece in Split(Parts))
+{
+    <span class="inline-block indent-0"><ColoredCode Parts="piece" /></span>
+    @if (piece[^1].Text is not ("(" or "["))
+    {
+        @(" ")
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public required IEnumerable<CodePart> Parts { get; set; }
+
+    /// <summary>Splits this[int row, int column] { get; set; } into this[ and int row, and int column] and the rest.</summary>
+    public static IEnumerable<IReadOnlyList<CodePart>> Split(IEnumerable<CodePart> parts)
+    {
+        List<CodePart> piece = [];
+        var depth = 0; // 1 between two parameters, and more inside Func<int, int> or a tuple
+        foreach (var part in parts)
+        {
+            if (part.Text == " " && (depth == 0 || (depth == 1 && piece[^1].Text == ",")))
+            {
+                yield return piece;
+                piece = [];
+                continue;
+            }
+
+            piece.Add(part);
+            depth += part.Text switch
+            {
+                "(" or "[" or "{" => 1,
+                ")" or "]" or "}" => -1,
+                "<" when depth > 0 => 1, // but not in operator <
+                ">" when depth > 0 => -1,
+                _ => 0,
+            };
+
+            if (depth == 1 && part.Text is "(" or "[")
+            {
+                yield return piece;
+                piece = [];
+            }
+        }
+
+        yield return piece;
+    }
+}

@@ -1,0 +1,14 @@
+@* How to add a package to a project. README.md has the same notice: change both on the day that the packages are on NuGet. *@
+<div class="space-y-3 text-base">
+    <pre><code>dotnet add reference ../Covary/src/@Name</code></pre>
+    <p>
+        <code>dotnet add package @Name</code> fails today, because the packages are not on NuGet yet. Until they are,
+        clone <a href="https://github.com/covary-dotnet/Covary">Covary</a> beside your project and use the command above.
+    </p>
+</div>
+
+@code {
+    /// <summary>Such as Covary.Numerics.</summary>
+    [Parameter, EditorRequired]
+    public required string Name { get; set; }
+}

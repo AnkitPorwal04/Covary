@@ -1,0 +1,131 @@
+using Covary.Numerics.LinearAlgebra;
+using static Covary.Numerics.LinearAlgebra.MatrixChecks;
+using static Covary.Numerics.ValueChecks;
+
+namespace Covary.Numerics.Optimization;
+
+/// <summary>
+/// The lowest value of x . hessian . x / 2 + costs . x, where sums of the inputs have limits: the portfolio with the
+/// least risk for a return, or the shares of a mixture that add up to 1. For the risk of a portfolio, pass 2 times the
+/// covariance, because of the half.
+/// </summary>
+/// <remarks>
+/// Write the limits as for a <see cref="LinearProgram"/>. This is an active set method, and suits up to about 300
+/// inputs. If no input is squared, use LinearProgram. For amounts of at least 0 that fit readings best, use
+/// <see cref="NonNegativeLeastSquares"/>, which keeps more digits.
+/// <para>
+/// If the value stays the same along a line, many positions are as low, and this gives one of them.
+/// </para>
+/// </remarks>
+public sealed class QuadraticProgram
+{
+    private QuadraticProgram(Vector<double> position, double value, Vector<double> shadowPrices)
+    {
+        Position = position;
+        Value = value;
+        ShadowPrices = shadowPrices;
+    }
+
+    /// <summary>The inputs that give the lowest value.</summary>
+    /// <remarks>
+    /// Each input is within its limits exactly. A constraint holds to within rounding, so compare with a little room,
+    /// as in sum &lt;= 1 + 1e-9.
+    /// </remarks>
+    public Vector<double> Position { get; }
+
+    /// <summary>The lowest value.</summary>
+    public double Value { get; }
+
+    /// <summary>
+    /// For each constraint, how much Value changes for each 1 that its limit moves up, or 0 if that limit does not hold
+    /// the answer back.
+    /// </summary>
+    /// <remarks>
+    /// In a portfolio, a price of 0.23 for AtLeast(returns, 0.07) means that a return of 0.08 adds about 0.0023 to the
+    /// variance. The price itself grows as the limit moves on.
+    /// <para>
+    /// It is right for a small move. If several limits meet at the answer, a move up and a move down can have different
+    /// prices, so move the limit and solve again before you act on it.
+    /// </para>
+    /// </remarks>
+    public Vector<double> ShadowPrices { get; }
+
+    /// <summary>Finds the lowest value of x . hessian . x / 2 + costs . x.</summary>
+    /// <param name="hessian">
+    /// The second derivatives, which are 2 times the factors of the squares. For x^2 + 3y^2 it is [2, 0; 0, 6]. The
+    /// value may not bend down in any direction, so a covariance is always right.
+    /// </param>
+    /// <param name="costs">
+    /// What each 1 of an input adds, or zeros. For 3 * variance - return, pass 3 * 2 * covariance, and the returns with
+    /// a minus. Without the 2 it is another portfolio, and nothing warns you.
+    /// </param>
+    /// <param name="constraints">The limits on sums of the inputs.</param>
+    /// <param name="lower">
+    /// The least of each input, often zeros. Write [] if there is no such limit, and then an input can go below 0.
+    /// </param>
+    /// <param name="upper">The most of each input. Without it, there is no such limit.</param>
+    /// <exception cref="CalculationException">
+    /// No position keeps every limit, the value can fall without end or bends down, or rounding became too large.
+    /// </exception>
+    public static QuadraticProgram Minimize(
+        Matrix<double> hessian,
+        ReadOnlySpan<double> costs,
+        ReadOnlySpan<LinearConstraint> constraints,
+        ReadOnlySpan<double> lower,
+        ReadOnlySpan<double> upper = default)
+    {
+        CheckValues(costs, nameof(costs));
+        ArgumentNullException.ThrowIfNull(hessian);
+        CheckSquare(hessian, costs.Length, nameof(hessian));
+        CheckFinite(hessian, nameof(hessian));
+        CheckSymmetric(hessian, nameof(hessian));
+
+        // without costs, the simplex method stops at the first corner that keeps every limit
+        var inputs = costs.Length;
+        var bends = hessian.Diagonal().ToArray();
+        var table = SimplexTable.Create(new Vector<double>(inputs), constraints, lower, upper, bends);
+        CheckBendsUp(hessian);
+        var simplex = new Simplex(table);
+        LinearProgram.CheckOutcome(simplex.Solve(), simplex.Blamed, inputs, "fall", lower.IsEmpty);
+
+        var factors = Vector<double>.From(costs);
+        var search = new ActiveSet(table, hessian, factors);
+        LinearProgram.CheckOutcome(search.Solve(), search.Blamed, inputs, "fall", lower.IsEmpty);
+
+        var x = table.Position;
+        var prices = Vector<double>.From([.. search.ShadowPrices.Select(price => price + 0)]); // -0 + 0 is 0
+
+        return new QuadraticProgram(x, x.Dot(hessian * x) / 2 + factors.Dot(x), prices);
+    }
+
+    /// <summary>
+    /// Checks that the value bends down in no direction. If it does, a point can be lower than all near it, and still
+    /// not the lowest.
+    /// </summary>
+    private static void CheckBendsUp(Matrix<double> hessian)
+    {
+        for (var i = 0; i < hessian.Rows; i++)
+        {
+            var isStraight = hessian[i, i] == 0 && hessian.Row(i).ContainsAnyExcept(0);
+            if (hessian[i, i] < 0 || isStraight)
+                throw new CalculationException(
+                    $"The value bends down in some direction, because hessian[{i}, {i}] is {hessian[i, i]}" +
+                    (isStraight ? ", and the rest of its row is not" : ""));
+        }
+
+        // in units where the diagonal is 1, each entry is rounded by about 1e-16, and so is each of n subtractions
+        var n = hessian.Rows;
+        var units = Vector<double>.Create(n, i => hessian[i, i] == 0 ? 1 : 1 / Math.Sqrt(hessian[i, i]));
+        var scaled = Matrix<double>.CreateSymmetric(n, (i, j) => hessian[i, j] * units[i] * units[j]);
+        try
+        {
+            PivotedCholesky<double>.Factorize(scaled, 1e-15 * (n + 10));
+        }
+        catch (CalculationException)
+        {
+            throw new CalculationException(
+                "The value bends down in some direction, so a low point may not be the lowest. If hessian is from a " +
+                "covariance, look for entries that were rounded, or worked out from different rows of data");
+        }
+    }
+}

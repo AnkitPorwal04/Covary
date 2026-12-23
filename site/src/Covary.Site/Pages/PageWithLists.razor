@@ -1,0 +1,55 @@
+@* A page of the lessons, with a list of all of them beside it. *@
+<Columns HasThree="@(Lesson is not null)">
+    <Lists>
+        <SideList Name="All lessons">
+            @foreach (var subject in Contents.Subjects)
+            {
+                <details open="@IsHere(subject)">
+                    <summary class="min-h-10">@subject.Name</summary>
+                    <ul class="mb-2">
+                        <SideLink Address="@subject.Address" Page="@Address">Overview</SideLink>
+                        @foreach (var entry in subject.Lessons)
+                        {
+                            <SideLink Address="@entry.Lesson.Address" Page="@Address">@entry.Lesson.Title</SideLink>
+                        }
+                    </ul>
+                </details>
+            }
+        </SideList>
+        @if (Lesson is { Sections.Count: > 0 })
+        {
+            <SideList Name="On this page" Class="md:max-lg:hidden lg:order-last">
+                <p class="pb-2.5 font-semibold max-md:hidden" aria-hidden="true">On this page</p>
+                <ul>
+                    @foreach (var (id, title) in Lesson.Sections)
+                    {
+                        <SideLink Address="@($"#{id}")" Page="@Address">@title</SideLink>
+                    }
+                </ul>
+            </SideList>
+        }
+    </Lists>
+    <Text>
+        @ChildContent
+    </Text>
+</Columns>
+
+@code {
+    /// <summary>Where the page is, such as /learn/.</summary>
+    [Parameter, EditorRequired]
+    public required string Address { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Contents Contents { get; set; }
+
+    /// <summary>The lesson on this page, if it is one. Its sections get a list of their own.</summary>
+    [Parameter]
+    public MarkdownFile? Lesson { get; set; }
+
+    [Parameter, EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+
+    /// <summary>Only the subject of this page is open.</summary>
+    private bool IsHere(Subject subject) =>
+        subject.Address == Address || subject.Lessons.Any(entry => entry.Lesson.Address == Address);
+}

@@ -1,0 +1,15 @@
+@* The name of a type, such as Vector<T>. A long one breaks between two words. *@
+<code>
+    @foreach (var word in Names.SplitWords(Plain))
+    {
+        <wbr>@word
+    }
+    <wbr>@Name[Plain.Length..]
+</code>
+
+@code {
+    [Parameter, EditorRequired]
+    public required string Name { get; set; }
+
+    private string Plain => Name.Split('<')[0];
+}

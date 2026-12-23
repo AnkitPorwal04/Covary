@@ -1,0 +1,35 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Covary.Benchmarks/Covary.Benchmarks.csproj" />
+    <Project Path="benchmarks/Covary.Comparison/Covary.Comparison.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/Co2/Co2.csproj" />
+    <Project Path="examples/Houses/Houses.csproj" />
+    <Project Path="examples/Throw/Throw.csproj" />
+    <Project Path="examples/Tide/Tide.csproj" />
+  </Folder>
+  <Folder Name="/site/src/">
+    <Project Path="site/src/Covary.Lessons/Covary.Lessons.csproj" />
+    <Project Path="site/src/Covary.Site.Browser/Covary.Site.Browser.csproj" />
+    <Project Path="site/src/Covary.Site.Generator/Covary.Site.Generator.csproj" />
+    <Project Path="site/src/Covary.Site/Covary.Site.csproj" />
+  </Folder>
+  <Folder Name="/site/tests/">
+    <Project Path="site/tests/Covary.Site.Tests/Covary.Site.Tests.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Covary.BayesianOptimization/Covary.BayesianOptimization.csproj" />
+    <Project Path="src/Covary.Data/Covary.Data.csproj" />
+    <Project Path="src/Covary.GaussianProcesses/Covary.GaussianProcesses.csproj" />
+    <Project Path="src/Covary.Numerics/Covary.Numerics.csproj" />
+    <Project Path="src/Covary.Plots/Covary.Plots.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Covary.BayesianOptimization.Tests/Covary.BayesianOptimization.Tests.csproj" />
+    <Project Path="tests/Covary.Data.Tests/Covary.Data.Tests.csproj" />
+    <Project Path="tests/Covary.GaussianProcesses.Tests/Covary.GaussianProcesses.Tests.csproj" />
+    <Project Path="tests/Covary.Numerics.Tests/Covary.Numerics.Tests.csproj" />
+    <Project Path="tests/Covary.Plots.Tests/Covary.Plots.Tests.csproj" />
+  </Folder>
+</Solution>

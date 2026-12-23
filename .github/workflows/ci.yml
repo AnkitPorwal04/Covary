@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check that the code is plain ASCII
+        run: "! LC_ALL=C git grep -nP '[^\\x00-\\x7F]' -- '*.cs' '*.razor'"
+      - name: Check that no line is over 120 characters
+        run: "! git grep -nE '^.{121}' -- '*.cs'"
+      - name: Check that no line of a page is over 200 characters, which leaves room for a list of classes
+        run: "! git grep -nE '^.{201}' -- '*.razor'"
+      - run: dotnet restore Covary.slnx
+      - run: dotnet format whitespace Covary.slnx --no-restore --verify-no-changes
+      - run: dotnet build Covary.slnx --configuration Release --no-restore
+      - run: dotnet test Covary.slnx --configuration Release --no-build
+      - name: Check that the front page matches the example, its output and its picture
+        working-directory: examples/Tide
+        run: |
+          awk '/^```csharp/ {inside = 1; next} /^```/ {if (inside) exit} inside' ../../README.md | diff - Program.cs
+          rm tide.svg
+          dotnet run --configuration Release --no-build > output.txt
+          grep --fixed-strings --file output.txt ../../README.md
+          git diff --exit-code tide.svg
+      - name: Check that the carbon dioxide example still draws its picture
+        working-directory: examples/Co2
+        run: |
+          rm co2.svg
+          dotnet run --configuration Release --no-build
+          git diff --exit-code co2.svg
+      - name: Check that the example of a throw still prints its answer and draws its picture
+        working-directory: examples/Throw
+        run: |
+          rm throw.svg
+          dotnet run --configuration Release --no-build > throw.txt
+          git diff --exit-code throw.txt throw.svg
+      - name: Check that the example of house prices still prints its answer and draws its picture
+        working-directory: examples/Houses
+        run: |
+          rm houses.txt houses.svg
+          dotnet run --configuration Release --no-build > houses.txt
+          git diff --exit-code houses.txt houses.svg
+      - name: Check that the examples in the READMEs run, and print what they say
+        run: dotnet run examples/RunReadmes.cs
+      - run: dotnet pack Covary.slnx --configuration Release --no-build
+
+  # On its own, because it downloads Tailwind, and a failed download must not hold up the library
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project site/src/Covary.Site --configuration Release -- out --drafts
+      - name: Check that the pages, fonts and style sheets are there
+        run: |
+          ls out/index.html out/learn/index.html out/katex/katex.min.css out/site.css
+          ls out/fonts/{inter-regular,inter-semibold,inter-italic,jetbrains-mono,newsreader}.woff2
+      - name: Check that a page asks for the newest style sheet, and not for one that a browser kept
+        run: grep --quiet '"/site.css?v=' out/index.html
+      - name: Test the site in Chrome, which this computer has
+        run: dotnet run site/tests/TestInBrowser.cs out
+
+  # Rounding, line endings and cultures differ between systems and processors
+  other-systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test Covary.slnx --configuration Release

@@ -1,0 +1,10 @@
+@* A list of short names, in as many columns as fit. *@
+<ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,clamp(9.5rem,14vw,13rem)),1fr))] gap-x-6 text-base leading-snug">
+    @ChildContent
+</ul>
+
+@code {
+    /// <summary>Each a GridLink.</summary>
+    [Parameter, EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+}

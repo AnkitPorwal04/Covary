@@ -1,0 +1,331 @@
+using Covary.Numerics.Calculus;
+using Covary.Numerics.LinearAlgebra;
+
+namespace Covary.Numerics.Tests.Calculus;
+
+public class DifferentialEquationBoundaryValuesTests
+{
+    [Fact]
+    public void SolveBoundaryValues_WhenASpringPassesTwoPoints_IsASine()
+    {
+        // y'' = -y is solved by a * sin(t) + b * cos(t). y(0) = 0 leaves the sine, and y(pi / 2) = 1 makes a = 1
+        var path = DifferentialEquation.SolveBoundaryValues(
+            slope: (t, y) => [y[1], -y[0]],
+            conditions: (start, end) => [start[0], end[0] - 1],
+            guess: t => [0, 0],
+            range: (0, Math.PI / 2),
+            tolerance: 1e-8);
+
+        for (var i = 0; i <= 1000; i++)
+        {
+            var t = Math.PI / 2 * i / 1000;
+            Assert.Equal(Math.Sin(t), path.At(t)[0], 1e-8);
+            Assert.Equal(Math.Cos(t), path.At(t)[1], 1e-8);
+        }
+
+        for (var i = 0; i < path.Times.Length; i++)
+            Assert.Equal(path.Values[i].AsSpan(), path.At(path.Times[i]).AsSpan());
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenABeamRestsOnTwoSupports_SagsAsInTheTables()
+    {
+        // y'''' = load / stiffness, here 1. At a support there is no sag, y = 0, and no bending, y'' = 0
+        var beam = DifferentialEquation.SolveBoundaryValues(
+            (t, y) => [y[1], y[2], y[3], 1],
+            (start, end) => [start[0], start[2], end[0], end[2]],
+            t => [0, 0, 0, 0],
+            range: (0, 1),
+            1e-8);
+
+        // integrating four times gives (t - 2 * t^3 + t^4) / 24, which is 5 / 384 in the middle
+        Assert.Equal(5 / 384.0, beam.At(0.5)[0], 1e-10);
+        Assert.Equal((0.2 - 2 * 0.008 + 0.0016) / 24, beam.At(0.2)[0], 1e-10);
+    }
+
+    [Theory]
+    [InlineData(1e-100, 1, 1e-110)]
+    [InlineData(1e100, 1, 1e-8)]
+    [InlineData(1, 1e-100, 1e-8)]
+    [InlineData(1, 1e100, 1e-8)]
+    public void SolveBoundaryValues_WhenTheUnitsAreFarFromOne_IsTheSameSine(
+        double height, double time, double tolerance)
+    {
+        var path = Solve(
+            (t, y) => [y[1] / time, -y[0] / time], (0, Math.PI / 2 * time), 0, height, tolerance: tolerance);
+
+        Assert.Equal(Math.Sin(1), path.At(time)[0] / height, 1e-8);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void SolveBoundaryValues_WhenACableHangsBetweenPoles_IsACatenary(double weight)
+    {
+        // weight / tension, here called weight, bends it: y'' = weight * root(1 + y'^2), solved by cosh(weight * t) /
+        // weight + a constant. For 6 it is steep, and the first steps of Newton's method are too long and get halved
+        var cable = DifferentialEquation.SolveBoundaryValues(
+            (t, y) => [y[1], weight * Math.Sqrt(1 + y[1] * y[1])],
+            (start, end) => [start[0], end[0]],
+            t => [0, 0],
+            range: (-1, 1),
+            1e-8);
+
+        foreach (var t in new[] { -0.99, -0.3, 0, 0.71 })
+        {
+            var exact = (Math.Cosh(weight * t) - Math.Cosh(weight)) / weight;
+            Assert.Equal(1, cable.At(t)[0] / exact, 1e-7);
+        }
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenTheGuessIsTheAnswer_KeepsIt() =>
+        Assert.Equal([0, 0], Solve((t, y) => [y[1], y[0]], (0, 1), start: 0, end: 0).At(0.4).AsSpan());
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(100)]
+    [InlineData(10_000)]
+    public void SolveBoundaryValues_WhenAnErrorAtTheStartWouldGrow_StaysExact(double rate)
+    {
+        // a rod that loses heat to the air, with both ends at 1: y'' = rate^2 * y. From the start to the end, a wrong
+        // slope would grow e^rate times
+        var rod = Solve((t, y) => [y[1], rate * rate * y[0]], (0, 1), start: 1, end: 1);
+
+        foreach (var t in new[] { 0, 0.5 / rate, 1 / rate, 0.1, 0.5, 0.97, 1 - 1 / rate })
+        {
+            var exact = (Math.Exp(-rate * t) + Math.Exp(-rate * (1 - t))) / (1 + Math.Exp(-rate));
+            Assert.Equal(exact, rod.At(t)[0], 1e-8);
+        }
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenSmallMissesAreMagnified_StillMeetsTheTolerance()
+    {
+        // sin(t) is almost 0 again at the end, so a tiny shift of the wave changes its height by a large share
+        // without the last check, on halved intervals, the height would be wrong by 3e-6 of itself
+        var end = Math.PI - 1e-4;
+        var path = Solve((t, y) => [y[1], -y[0]], (0, end), 0, 1);
+
+        Assert.Equal(1, path.At(1.5)[0] * Math.Sin(end) / Math.Sin(1.5), 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenEverythingHappensInAThinLayer_FindsIt()
+    {
+        // y'' = 10^5 * y' is 0 nearly everywhere, and rises to 1 within 0.0001 of the end, as e^(10^5 * (t - 1))
+        var path = Solve((t, y) => [y[1], 1e5 * y[1]], (0, 1), start: 0, end: 1);
+
+        Assert.Equal(0, path.At(0.99)[0], 1e-8);
+        Assert.Equal(Math.Exp(-1), path.At(1 - 1e-5)[0], 1e-8);
+        Assert.Equal(Math.Exp(-0.1), path.At(1 - 1e-6)[0], 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenThereAreTwoSolutions_FindsTheOneNearTheGuess()
+    {
+        // Bratu's equation, y'' = -r * e^y with y = 0 at both ends, for heat that makes a reaction faster
+        // y = 2 * ln(cosh(a / 4)) in the middle, where a = root(2r) * cosh(a / 4). The two a for r = 1 are from mpmath
+        var low = Solve((t, y) => [y[1], -Math.Exp(y[0])], (0, 1), start: 0, end: 0);
+        // a guess of height 10 is so far off that without halved steps there would be no answer
+        var high = Solve((t, y) => [y[1], -Math.Exp(y[0])], (0, 1), 0, 0, t => [40 * t * (1 - t), 40 - 80 * t]);
+
+        Assert.Equal(0.140539214400471798, low.At(0.5)[0], 1e-8);
+        Assert.Equal(4.09146724618926032, high.At(0.5)[0], 1e-8);
+    }
+
+    [Theory]
+    [InlineData(3.52)]
+    [InlineData(10)]
+    public void SolveBoundaryValues_WhenThereIsNoSolution_Throws(double r)
+    {
+        // above r = 3.5138 the reaction runs away
+        var error = Assert.Throws<CalculationException>(
+            () => Solve((t, y) => [y[1], -r * Math.Exp(y[0])], (0, 1), start: 0, end: 0));
+
+        Assert.Contains("There may be no solution", error.Message);
+
+        // every a * sin(t) is 0 again at pi, and never 1
+        Assert.Throws<CalculationException>(() => Solve((t, y) => [y[1], -y[0]], (0, Math.PI), start: 0, end: 1));
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenAnEasierPathIsTheGuess_ReachesAHarderOne()
+    {
+        // Troesch's problem, y'' = n * sinh(n * y), which grows without limit for most first slopes
+        Trajectory<Vector<double>>? path = null;
+        foreach (var n in new[] { 2.0, 5, 10 })
+        {
+            path = Solve(
+                (t, y) => [y[1], n * Math.Sinh(n * y[0])], (0, 1), 0, 1, path is null ? t => [t, 1] : path.At);
+        }
+
+        // y'(0) for n = 10, from the integral of 1 / y' over y, which has to be 1, in mpmath
+        Assert.Equal(0.000358337784630813690, path!.At(0)[1], 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenAConstantIsUnknown_FindsItAsOneMoreValue()
+    {
+        // a string that is fixed at 0 and 1: y'' = -k * y has a solution other than 0 if k = pi^2, 4 * pi^2, ...
+        // k never changes, so its slope is 0. The third condition, y'(0) = 1, picks a size
+        var wave = DifferentialEquation.SolveBoundaryValues(
+            (t, y) => [y[1], -y[2] * y[0], 0],
+            (start, end) => [start[0], end[0], start[1] - 1],
+            t => [t * (1 - t), 1 - 2 * t, 8],
+            range: (0, 1),
+            1e-8);
+
+        Assert.Equal(Math.PI * Math.PI, wave.At(0.3)[2], 1e-7);
+        Assert.Equal(1 / Math.PI, wave.At(0.5)[0], 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenAConditionLinksBothEnds_RepeatsAfterEveryPeriod()
+    {
+        // y' = sin(t) - y settles into (sin(t) - cos(t)) / 2, the only solution that ends where it starts
+        var path = DifferentialEquation.SolveBoundaryValues(
+            (t, y) => [Math.Sin(t) - y[0]], (start, end) => [end[0] - start[0]], t => [0], (0, 2 * Math.PI), 1e-8);
+
+        foreach (var t in new[] { 0, 1, 2.5, 6 })
+            Assert.Equal((Math.Sin(t) - Math.Cos(t)) / 2, path.At(t)[0], 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenSlopeJumps_ShortensTheIntervalsThere()
+    {
+        // a load of 1 beyond 0.3 only: y = max(t - 0.3, 0)^2 / 2 - 0.245 * t
+        var path = Solve((t, y) => [y[1], t > 0.3 ? 1 : 0], (0, 1), start: 0, end: 0);
+
+        Assert.Equal(-0.245 * 0.3, path.At(0.3)[0], 1e-8);
+        Assert.Equal(0.02 - 0.245 * 0.5, path.At(0.5)[0], 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenTheRangeRunsBackwards_GivesTheSameAnswer()
+    {
+        var path = Solve((t, y) => [y[1], -y[0]], (Math.PI / 2, 0), start: 1, end: 0);
+
+        Assert.Equal(Math.PI / 2, path.Times[0]);
+        Assert.Equal(Math.Sin(0.4), path.At(0.4)[0], 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenTheAnswerIsKnown_IsWithinTheTolerance()
+    {
+        // choose y, a wave with a bump, and then the g that makes y'' = p * y' + q * y + g true for it
+        var random = new Random(1);
+        for (var repeat = 0; repeat < 15; repeat++)
+        {
+            var (p, q) = (200 * random.NextDouble() - 100, 1000 * random.NextDouble());
+            var (rate, center, width) = (20 * random.NextDouble(), random.NextDouble(), 0.03 + random.NextDouble());
+            var tolerance = Math.Pow(10, -3 - 6 * random.NextDouble());
+
+            double Bump(double t) => Math.Exp(-(t - center) * (t - center) / width / width);
+            double Y(double t) => Math.Sin(rate * t) + Bump(t);
+            double Slope(double t) => rate * Math.Cos(rate * t) - 2 * (t - center) / width / width * Bump(t);
+            double SecondDerivative(double t) =>
+                -rate * rate * Math.Sin(rate * t)
+                + (4 * (t - center) * (t - center) / width / width - 2) / width / width * Bump(t);
+            double G(double t) => SecondDerivative(t) - p * Slope(t) - q * Y(t);
+
+            var path = Solve((t, y) => [y[1], p * y[1] + q * y[0] + G(t)], (0, 1), Y(0), Y(1), tolerance: tolerance);
+
+            var largest = Enumerable.Range(0, 101).Max(i => Math.Abs(Y(i / 100.0)));
+            for (var i = 0; i < 100; i++)
+            {
+                var t = random.NextDouble();
+                Assert.Equal(Y(t), path.At(t)[0], tolerance * Math.Max(1, largest));
+            }
+        }
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenFunctionsReuseTheirVectors_GivesTheSamePath()
+    {
+        Vector<double> slopes = [0, 0];
+        Vector<double> misses = [0, 0];
+        Vector<double> guess = [0, 0];
+
+        var path = DifferentialEquation.SolveBoundaryValues(
+            (t, y) =>
+            {
+                (slopes[0], slopes[1]) = (y[1], -y[0]);
+                y[0] = double.NaN;
+                return slopes;
+            },
+            (start, end) =>
+            {
+                (misses[0], misses[1]) = (start[0], end[0] - 1);
+                start[0] = double.NaN;
+                return misses;
+            },
+            t =>
+            {
+                guess[0] = t;
+                return guess;
+            },
+            range: (0, Math.PI / 2),
+            1e-8);
+        path.Values[0][1] = 5;
+
+        Assert.Equal(Math.Sin(0.001), path.At(0.001)[0], 1e-8);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenItCannotGoOn_SaysWhy()
+    {
+        AssertSays("slope has no value at t = 0", () => Solve((t, y) => [y[1], -2 / t * y[1]], (0, 1), 1, 0));
+        AssertSays("as if one of them repeats another", () => DifferentialEquation.SolveBoundaryValues(
+            (t, y) => [y[1], -y[0]], (start, end) => [start[0], 2 * start[0] - 1], t => [0, 0], (0, 1), 1e-8));
+        AssertSays("Rounding", () => Solve((t, y) => [y[1], -y[0]], (0, 1), 0, 1, tolerance: 1e-17));
+
+        // y'' = 1 / |t - 1/3| has no finite slope at 1/3
+        AssertSays("too short at t = 0.333", () => Solve((t, y) => [y[1], 1 / Math.Abs(t - 1 / 3.0)], (0, 1), 0, 0));
+
+        static void AssertSays(string expected, Action solve) =>
+            Assert.Contains(expected, Assert.Throws<CalculationException>(solve).Message);
+    }
+
+    [Fact]
+    public void SolveBoundaryValues_WhenAnArgumentIsWrong_Throws()
+    {
+        AssertThrows("conditions", conditions: (start, end) => [start[0]]);
+        AssertThrows("guess", guess: t => t < 0.5 ? [0, 0] : [0]);
+        AssertThrows("guess", guess: t => [t, 1 / t]);
+        AssertThrows("slope", slope: (t, y) => [y[1]]);
+        AssertThrows("range", range: (1, 1));
+        AssertThrows("range", range: (0, double.PositiveInfinity));
+        AssertThrows("tolerance", tolerance: 0);
+
+        static void AssertThrows(
+            string name,
+            Func<double, Vector<double>, Vector<double>>? slope = null,
+            Func<Vector<double>, Vector<double>, Vector<double>>? conditions = null,
+            Func<double, Vector<double>>? guess = null,
+            (double, double)? range = null,
+            double tolerance = 1e-8)
+        {
+            var error = Assert.ThrowsAny<ArgumentException>(() => DifferentialEquation.SolveBoundaryValues(
+                slope ?? ((t, y) => [y[1], -y[0]]),
+                conditions ?? ((start, end) => [start[0], end[0] - 1]),
+                guess ?? (t => [0, 0]),
+                range ?? (0, 1),
+                tolerance));
+            Assert.Equal(name, error.ParamName);
+        }
+    }
+
+    /// <summary>Two values, where the first one is known at both ends.</summary>
+    private static Trajectory<Vector<double>> Solve(
+        Func<double, Vector<double>, Vector<double>> slope,
+        (double From, double To) range,
+        double start,
+        double end,
+        Func<double, Vector<double>>? guess = null,
+        double tolerance = 1e-8)
+    {
+        return DifferentialEquation.SolveBoundaryValues(
+            slope, (first, last) => [first[0] - start, last[0] - end], guess ?? (t => [0, 0]), range, tolerance);
+    }
+}

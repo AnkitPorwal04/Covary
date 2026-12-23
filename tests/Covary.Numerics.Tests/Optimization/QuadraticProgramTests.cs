@@ -1,0 +1,484 @@
+using Covary.Numerics.Arithmetic;
+using Covary.Numerics.LinearAlgebra;
+using Covary.Numerics.Optimization;
+using static Covary.Numerics.Optimization.LinearConstraint;
+
+namespace Covary.Numerics.Tests.Optimization;
+
+public class QuadraticProgramTests
+{
+    private const double Infinity = double.PositiveInfinity;
+
+    // the covariance of four shares over a year, and their returns
+    private static readonly Matrix<double> Covariance = 0.0001 * Matrix<double>.From([
+        [400, 60, 20, 0], [60, 225, 40, 10], [20, 40, 100, 5], [0, 10, 5, 25]]);
+    private static readonly double[] Returns = [0.12, 0.08, 0.06, 0.03];
+
+    [Fact]
+    public void Minimize_WhenASumStopsTheFall_FindsTheLowestPointOnItsLimit()
+    {
+        // x^2 + y^2 - 2x - 5y is lowest at (1, 2.5), but x + y may only be 2
+        // on that line y = 2 - x, so the value is 2x^2 - x - 6, with its lowest at x = 1/4
+        var program = QuadraticProgram.Minimize(
+            hessian: Matrix<double>.From([[2, 0], [0, 2]]), costs: [-2, -5], [AtMost([1, 1], 2)], lower: [0, 0]);
+
+        AssertClose([0.25, 1.75], program.Position);
+        Assert.Equal(-6.125, program.Value, 1e-14);
+
+        // the slope of y is 2 * 1.75 - 5, and 1 more of the sum gives 1 more of y
+        AssertClose([-1.5], program.ShadowPrices);
+    }
+
+    [Fact]
+    public void Minimize_ForAPortfolio_FindsTheLeastRiskForAReturn()
+    {
+        var portfolio = QuadraticProgram.Minimize(
+            2 * Covariance, [0, 0, 0, 0], [Exactly([1, 1, 1, 1], 1), AtLeast(Returns, 0.07)], lower: [0, 0, 0, 0]);
+
+        // all four are above 0, so the two sums and the slopes give 6 equations. Solved in exact fractions
+        AssertClose([1893 / 7732.0, 4232 / 25129.0, 31981 / 100516.0, 13499 / 50258.0], portfolio.Position);
+        Assert.Equal(0.0001 * 5668475 / 100516, portfolio.Value, 1e-16);
+        Assert.Equal(0.01 * 1166085 / 50258, portfolio.ShadowPrices[1], 1e-13);
+
+        // the price is how fast the variance goes up with the return that is asked for
+        var more = QuadraticProgram.Minimize(
+            2 * Covariance, [0, 0, 0, 0], [Exactly([1, 1, 1, 1], 1), AtLeast(Returns, 0.0701)], lower: [0, 0, 0, 0]);
+        Assert.Equal(portfolio.ShadowPrices[1], (more.Value - portfolio.Value) / 0.0001, 1e-3);
+    }
+
+    [Fact]
+    public void Minimize_WhenProgramsAreRandom_AgreesWithTryingEverySetOfLimitsInFractions()
+    {
+        var random = new Random(1);
+        for (var trial = 0; trial < 1000; trial++)
+        {
+            // small whole numbers, so that many limits meet, many values stay the same along a line, and many programs
+            // have no answer. The hessian is A * A^T, which bends down nowhere
+            var (p, q) = (Row(), Row());
+            var hessian = Matrix<double>.From([
+                [p[0] * p[0] + q[0] * q[0], p[0] * p[1] + q[0] * q[1]],
+                [p[0] * p[1] + q[0] * q[1], p[1] * p[1] + q[1] * q[1]]]);
+            if (trial % 3 == 0) hessian = Matrix<double>.From([[p[0] * p[0], 0], [0, 0]]);
+            var costs = Row();
+            var count = random.Next(0, 6);
+            LinearConstraint[] constraints = [.. Enumerable.Range(0, count).Select(_ => random.Next(3) switch
+            {
+                0 => AtMost(Row(), random.Next(-6, 13)),
+                1 => AtLeast(Row(), random.Next(-6, 13)),
+                _ => Exactly(Row(), random.Next(-6, 13))
+            })];
+
+            var expected = LowestInFractions(hessian, costs, constraints);
+
+            if (expected is null)
+            {
+                var error = Assert.Throws<CalculationException>(
+                    () => QuadraticProgram.Minimize(hessian, costs, constraints, lower: [0, 0], upper: [5, 5]));
+                Assert.StartsWith("These cannot all be true", error.Message);
+                continue;
+            }
+
+            var program = QuadraticProgram.Minimize(hessian, costs, constraints, lower: [0, 0], upper: [5, 5]);
+            Assert.Equal(expected.Value.ToDouble(), program.Value, 1e-12);
+            AssertIsLowest(program, hessian, costs, constraints, [0, 0], [5, 5]);
+        }
+
+        double[] Row() => [random.Next(-3, 4), random.Next(-3, 4)];
+    }
+
+    [Theory]
+    [InlineData(1, 1e-4)]
+    [InlineData(1, 1e-13)] // the variance over a minute, and less
+    [InlineData(1e6, 1e-13)] // the inputs in a small unit
+    [InlineData(1e-100, 1e100)]
+    public void Minimize_ForManyShares_MeetsTheConditionsInAnyUnits(double unit, double size)
+    {
+        // with 20 days of 40 shares, some mixtures have no variance at all, and the smallest eigenvalues are 0
+        var random = new Random(1);
+        foreach (var days in new[] { 20, 100 })
+        {
+            var daily = Matrix<double>.Create(days, 40, (_, _) => random.NextDouble() - 0.5);
+            var hessian = size / (unit * unit) * (daily.Transpose() * daily);
+            var ones = Enumerable.Repeat(1 / unit, 40).ToArray();
+            double[] returns = [.. ones.Select(one => one * random.NextDouble())];
+            double[] firstNine = [.. ones[..9], .. new double[31]];
+            LinearConstraint[] constraints = [Exactly(ones, 1), AtLeast(returns, 0.6), AtMost(firstNine, 0.1)];
+            double[] upper = [.. ones.Select(_ => 0.2 * unit)];
+
+            var program = QuadraticProgram.Minimize(hessian, new double[40], constraints, new double[40], upper);
+
+            AssertIsLowest(program, hessian, new double[40], constraints, new double[40], upper);
+        }
+    }
+
+    [Fact]
+    public void Minimize_WhenOneCostIsTinyBesideAnother_StillLowersIt()
+    {
+        var both = QuadraticProgram.Minimize(Matrix<double>.Identity(2), [-1e12, -1], [], lower: [0, 0]);
+        Assert.Equal([1e12, 1], both.Position.ToArray());
+
+        // the second input is only linear, so it goes to its limit
+        var squareAndLine = Matrix<double>.From([[1, 0], [0, 0]]);
+        var straight = QuadraticProgram.Minimize(squareAndLine, [-1, -1e-12], [], lower: [0, 0], upper: [1, 1]);
+        Assert.Equal([1, 1], straight.Position.ToArray());
+
+        var error = Assert.Throws<CalculationException>(
+            () => QuadraticProgram.Minimize(squareAndLine, [-1, -1e-12], [], lower: [0, 0]));
+        Assert.Equal("The value can fall without end, as nothing stops input 1", error.Message);
+    }
+
+    [Fact]
+    public void Minimize_WhenTheValueIsStraightAlongAPath_FollowsItWithoutEnd()
+    {
+        // along [0, 2, 1] the squares cancel, and it costs 2 * 8 - 21 = -5. Rounding must not stop that 1e16 away
+        AssertNoEnd("inputs 1, 2", [[5, -3, 6], [-3, 2, -4], [6, -4, 8]], [-18, 8, -21], AtLeast([0, 3, 1], 6));
+
+        // the second input is not squared, and the constraint only asks for more of it
+        AssertNoEnd("input 1", [[6, 0, -4], [0, 0, 0], [-4, 0, 12]], [-17, -3, 3], AtLeast([1, 1, -1], 4));
+        AssertNoEnd("input 2", [[0, 0, 0], [0, 0, 0], [0, 0, 0]], [-15, -23, -6],
+            AtLeast([3, 2, 3], 12), AtMost([1, 1, 0], 4));
+
+        static void AssertNoEnd(
+            string inputs, double[][] hessian, double[] costs, params LinearConstraint[] constraints)
+        {
+            var error = Assert.Throws<CalculationException>(
+                () => QuadraticProgram.Minimize(Matrix<double>.From(hessian), costs, constraints, lower: [0, 0, 0]));
+            Assert.Equal($"The value can fall without end, as nothing stops {inputs}", error.Message);
+        }
+    }
+
+    [Fact]
+    public void Minimize_WhenAnInputHasNoSquareAndNoCost_IsNotStoppedByRounding()
+    {
+        // z only helps with the constraints. Rounding of their prices is all that is left of its slope
+        var hessian = Matrix<double>.From([[13, -6, 0], [-6, 16, 0], [0, 0, 0]]);
+        LinearConstraint[] constraints =
+            [AtLeast([1, -1, 3], 5), AtLeast([1, 2, 2], 7), AtMost([1, 1, -2], 2), AtLeast([1, -2, 0], 1)];
+
+        var program = QuadraticProgram.Minimize(hessian, [-28, 2, 0], constraints, lower: [0, 0, 0], upper: [9, 9, 9]);
+
+        // only x - 2y >= 1 holds it back. On x = 1 + 2y the slope along (2, 1) is 44y - 34, and any large z will do
+        AssertClose([28.0 / 11, 17.0 / 22], program.Position.AsSpan()[..2]);
+        AssertClose([0, 0, 0, 5.0 / 11], program.ShadowPrices.AsSpan());
+    }
+
+    [Fact]
+    public void Minimize_WhenADepositHasNoRisk_PutsAllInTheDeposit()
+    {
+        // the least variance is 0. Rounding left 1e-17 of a share, and beside that its slope looked large
+        AssertAllInDeposit([[0, 0, 0], [0, 0.08, 0.02], [0, 0.02, 0.045]], returns: [0.04, 0.01, 0.02], least: 0.01);
+
+        // and here a price of 1e-49 was all that the deposit had
+        AssertAllInDeposit(
+            [[0, 0, 0], [0, 0.1352, 0.0151], [0, 0.0151, 0.1682]], returns: [0.08, 0.07, 0.08], least: 0.06);
+        AssertAllInDeposit([[0, 0, 0], [0, 0.2738, 0], [0, 0, 0.08]], returns: [0.11, 0.08, 0.05], least: 0.05);
+
+        static void AssertAllInDeposit(double[][] hessian, double[] returns, double least)
+        {
+            var portfolio = QuadraticProgram.Minimize(
+                Matrix<double>.From(hessian), [0, 0, 0], [Exactly([1, 1, 1], 1), AtLeast(returns, least)],
+                lower: [0, 0, 0]);
+
+            AssertClose([1, 0, 0], portfolio.Position);
+            Assert.Equal(0, portfolio.Value, 1e-15);
+        }
+    }
+
+    [Fact]
+    public void Minimize_WhenOneInputHardlyBendsTheValue_GivesItWhatIsLeft()
+    {
+        // the first two are lowest at 1.5 and 0. The third would go on to 4, but only 4.5 - 1.5 = 3 is left. Its slope
+        // there is 3e-12 - 4e-12, and the first gives way until its slope is the same
+        var hessian = Matrix<double>.From([[1, 0, 0], [0, 1, 0], [0, 0, 1e-12]]);
+
+        var program = QuadraticProgram.Minimize(
+            hessian, [-1.5, 1, -4e-12], [AtMost([1, 1, 1], 4.5)], lower: [0, 0, 0]);
+
+        AssertClose([1.5 - 1e-12, 0, 3 + 1e-12], program.Position);
+        Assert.Equal(-1e-12, program.ShadowPrices[0], 1e-15);
+    }
+
+    [Fact]
+    public void ShadowPrices_WhenALimitIsMetButDoesNotMatter_AreExactlyZero()
+    {
+        // without the constraint, the lowest is [2.2, 1.8], which is on it already. Rounding gave a price of 3e-16
+        var program = QuadraticProgram.Minimize(
+            Matrix<double>.From([[6, -4, 0], [-4, 6, 0], [0, 0, 2]]), [-6, -2, 0], [AtMost([3, 3, 0], 12)],
+            lower: [0, 0, 0], upper: [9, 9, 9]);
+
+        AssertClose([2.2, 1.8, 0], program.Position);
+        Assert.Equal(0, program.ShadowPrices[0]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-9)]
+    public void Minimize_WhenTheSteepestStepsGoInACircle_FindsTheWayOut(double square)
+    {
+        // Chvatal's example, as in LinearProgramRoundingTests, and with small squares
+        var program = QuadraticProgram.Minimize(
+            square * Matrix<double>.Identity(5),
+            [-10, 57, 9, 24, -1],
+            [
+                AtMost([0.5, -5.5, -2.5, 9, 0.1], 0),
+                AtMost([0.5, -1.5, -0.5, 1, 0.5], 0),
+                AtMost([1, 0, 0, 0, 1], 1),
+                AtMost([4, 0.25, 1, 0.125, 8], 100)
+            ],
+            lower: new double[5],
+            upper: [100, 100, 100, 100, 0]);
+
+        AssertClose([1, 0, 1, 0, 0], program.Position);
+        Assert.Equal(square - 1, program.Value, 1e-12);
+    }
+
+    [Fact]
+    public void Minimize_WhenConstraintsAreNearlyTheSame_StillFindsTheLowest()
+    {
+        var random = new Random(1);
+        for (var trial = 0; trial < 300; trial++)
+        {
+            var root = Matrix<double>.Create(5, 3, (_, _) => Next());
+            var hessian = root.Transpose() * root;
+            hessian = (hessian + hessian.Transpose()) / 2;
+            double[] costs = [10 * Next(), 10 * Next(), 10 * Next()];
+
+            // two sums that differ by 1e-6 to 1e-12 of themselves, and a third
+            var difference = Math.Pow(10, -6 - trial % 7);
+            double[] row = [Next(), Next(), Next()];
+            double[] almost = [.. row.Select(factor => factor + difference * Next())];
+            LinearConstraint[] constraints =
+                [AtLeast(row, 1), AtLeast(almost, 1 + difference * Next()), AtMost([1, Next(), Next()], 3)];
+
+            var program = QuadraticProgram.Minimize(hessian, costs, constraints, lower: [-9, -9, -9], upper: [9, 9, 9]);
+
+            AssertIsLowest(program, hessian, costs, constraints, [-9, -9, -9], [9, 9, 9]);
+        }
+
+        double Next() => 2 * random.NextDouble() - 1;
+    }
+
+    [Fact]
+    public void Minimize_WhenFactorsOfAConstraintAreFarApart_FindsTheLowest()
+    {
+        // each constraint hardly matters. Where 5e-9 counted as much as 30000, the first answer was 38% off
+        // the positions are from exact fractions in Python
+        var first = Matrix<double>.From([[9, 4, 3], [4, 8, 4], [3, 4, 9]]);
+        AssertClose([1.0 / 7, 19.0 / 28, 0], Position(first, [-4, -6, -2], AtLeast([0, 30000, 5e-9], 8e-9)));
+
+        var second = Matrix<double>.From([[10, 6, 0], [6, 8, 4], [0, 4, 5]]);
+        AssertClose([0.9, 0, 0.8], Position(second, [-9, -4, -4], AtLeast([300000, 0, 1e-8], 240000)));
+
+        static ReadOnlySpan<double> Position(Matrix<double> hessian, double[] costs, LinearConstraint constraint) =>
+            QuadraticProgram.Minimize(hessian, costs, [constraint], lower: [0, 0, 0]).Position.AsSpan();
+    }
+
+    [Fact]
+    public void Minimize_WhenTheTableHasLostTheAnswer_ThrowsAndNeverGivesAWrongOne()
+    {
+        // to stay on the limit, 1 more of y takes 3e11 of z, and rounding of that hides that y should go up to 1/2
+        var hessian = Matrix<double>.From([[9, 2, -2], [2, 10, 0], [-2, 0, 8]]);
+
+        var error = Assert.Throws<CalculationException>(() => QuadraticProgram.Minimize(
+            hessian, [3, -5, -8], [AtLeast([300000, 100000, 3e-7], 3e-7)], lower: [0, 0, 0]));
+
+        Assert.StartsWith("No answer was found, because rounding became too large", error.Message);
+    }
+
+    [Fact]
+    public void Minimize_WhenManyConstraintsAreNearlyTheSame_IsLowestOrThrows()
+    {
+        // three pairs that differ by 1e-5 to 1e-13 leave few digits, and 1 in 50 of these is refused
+        var random = new Random(1);
+        var refused = 0;
+        for (var trial = 0; trial < 1500; trial++)
+        {
+            var root = Matrix<double>.Create(11, 8, (_, _) => Next());
+            var hessian = root.Transpose() * root;
+            hessian = (hessian + hessian.Transpose()) / 2;
+            double[] costs = [.. Enumerable.Range(0, 8).Select(_ => 10 * Next())];
+            var constraints = Enumerable.Range(0, 3).SelectMany(_ =>
+            {
+                var difference = Math.Pow(10, -5 - 8 * random.NextDouble());
+                double[] row = [.. Enumerable.Range(0, 8).Select(_ => Next())];
+                double[] almost = [.. row.Select(factor => factor + difference * Next())];
+                return new[] { AtMost(row, 1), AtMost(almost, 1 + difference * Next()) };
+            }).ToArray();
+            double[] lower = new double[8], upper = [.. Enumerable.Repeat(9.0, 8)];
+
+            try
+            {
+                var program = QuadraticProgram.Minimize(hessian, costs, constraints, lower, upper);
+                AssertIsLowest(program, hessian, costs, constraints, lower, upper);
+            }
+            catch (CalculationException)
+            {
+                refused++;
+            }
+        }
+
+        Assert.InRange(refused, 0, 75);
+
+        double Next() => 2 * random.NextDouble() - 1;
+    }
+
+    [Fact]
+    public void Minimize_WhenNothingIsSquared_AgreesWithLinearProgram()
+    {
+        LinearConstraint[] constraints = [AtMost([1, 0], 4), AtMost([0, 2], 12), AtMost([3, 2], 18), AtMost([0, 0], 1)];
+
+        var linear = LinearProgram.Minimize([-3, -5], constraints, lower: [0, 0]);
+        var quadratic = QuadraticProgram.Minimize(new Matrix<double>(2, 2), [-3, -5], constraints, lower: [0, 0]);
+
+        AssertClose(linear.Position, quadratic.Position);
+        AssertClose(linear.ShadowPrices, quadratic.ShadowPrices);
+        Assert.Equal(-36, quadratic.Value, 1e-12);
+    }
+
+    [Fact]
+    public void Minimize_WhenACurveMayOnlyRise_AveragesWhatFalls()
+    {
+        // the closest curve to 1, 3, 2, 6, 5, 4 that never falls. Values that would fall become their average, which is
+        // the known answer of isotonic regression. The distance is the sum of (x - y)^2 = x^2 - 2xy + y^2
+        double[] y = [1, 3, 2, 6, 5, 4];
+        LinearConstraint[] rises = [.. Enumerable.Range(0, 5).Select(i =>
+            AtLeast([.. Enumerable.Range(0, 6).Select(j => j == i ? -1.0 : j == i + 1 ? 1 : 0)], 0))];
+
+        var curve = QuadraticProgram.Minimize(
+            2 * Matrix<double>.Identity(6), [.. y.Select(value => -2 * value)], rises, lower: []);
+
+        AssertClose([1, 2.5, 2.5, 5, 5, 5], curve.Position);
+    }
+
+    [Fact]
+    public void Minimize_WhenThereIsNoAnswer_SaysWhy()
+    {
+        var hessian = Matrix<double>.From([[2, 0], [0, 0]]);
+
+        AssertThrows("These cannot all be true at once: constraints[0], [1]",
+            hessian, [0, 0], [AtLeast([1, 1], 3), AtMost([1, 1], 2)], [0, 0]);
+        AssertThrows("The value can fall without end, as nothing stops input 1", hessian, [0, -1], [], [0, 0]);
+        AssertThrows("hessian[1, 1] is -1E-11", Matrix<double>.From([[1, 0], [0, -1e-11]]), [0, 0], [], [-1, -1]);
+        AssertThrows("hessian[0, 0] is 0, and the rest of its row is not",
+            Matrix<double>.From([[0, 1], [1, 0]]), [0, 0], [], [0, 0]);
+
+        // x^2 / 2 + xy + 0.49999 * y^2 falls along x = -y, although it bends up in x and in y
+        AssertThrows("bends down in some direction", Matrix<double>.From([[1, 1], [1, 0.99999]]), [0, 0], [], [0, 0]);
+
+        static void AssertThrows(
+            string message, Matrix<double> hessian, double[] costs, LinearConstraint[] constraints, double[] lower) =>
+            Assert.Contains(message, Assert.Throws<CalculationException>(
+                () => QuadraticProgram.Minimize(hessian, costs, constraints, lower)).Message);
+    }
+
+    [Fact]
+    public void Minimize_WhenAnArgumentIsNotValid_SaysWhichOne()
+    {
+        var hessian = Matrix<double>.Identity(2);
+
+        AssertNames("costs", hessian, [], [], [0, 0]);
+        AssertNames("costs", hessian, [1, double.NaN], [], [0, 0]);
+        AssertNames("hessian", null!, [1, 1], [], [0, 0]);
+        AssertNames("hessian", Matrix<double>.Identity(3), [1, 1], [], [0, 0]);
+        AssertNames("hessian", Matrix<double>.From([[1, 0.5], [0, 1]]), [1, 1], [], [0, 0]);
+        AssertNames("hessian", Matrix<double>.From([[1, 0], [0, Infinity]]), [1, 1], [], [0, 0]);
+        AssertNames("constraints", hessian, [1, 1], [AtMost([1], 1)], [0, 0]);
+        AssertNames("lower", hessian, [1, 1], [], [0]);
+
+        static void AssertNames(
+            string name, Matrix<double> hessian, double[] costs, LinearConstraint[] constraints, double[] lower) =>
+            Assert.Equal(name, Assert.ThrowsAny<ArgumentException>(
+                () => QuadraticProgram.Minimize(hessian, costs, constraints, lower)).ParamName);
+    }
+
+    /// <summary>
+    /// Checks the conditions of Karush, Kuhn and Tucker, which only the lowest point meets if the value bends down
+    /// nowhere: the slope of each input is what the prices explain, or the input is on a limit and is held there.
+    /// </summary>
+    private static void AssertIsLowest(
+        QuadraticProgram program,
+        Matrix<double> hessian,
+        double[] costs,
+        LinearConstraint[] constraints,
+        double[] lower,
+        double[] upper)
+    {
+        // rounding depends on the size of the terms, so add those up too
+        var x = program.Position;
+        var slopes = (hessian * x + Vector<double>.From(costs)).ToArray();
+        double[] sizes = [.. slopes.Select((_, i) =>
+            Math.Abs(costs[i]) + Enumerable.Range(0, x.Length).Sum(j => Math.Abs(hessian[i, j] * x[j])))];
+
+        for (var k = 0; k < constraints.Length; k++)
+        {
+            var (factors, price) = (constraints[k].Factors.ToArray(), program.ShadowPrices[k]);
+            var sum = factors.Zip(x.ToArray(), (factor, value) => factor * value).Sum();
+            var room = 1e-9 * factors.Zip(x.ToArray(), (factor, value) => Math.Abs(factor * value)).Sum() + 1e-15;
+            Assert.InRange(sum, constraints[k].Lower - room, constraints[k].Upper + room);
+
+            // only a limit that holds the answer back has a price: above 0 for the lower one, and below for the upper
+            if (price != 0) Assert.Equal(price > 0 ? constraints[k].Lower : constraints[k].Upper, sum, room);
+            for (var i = 0; i < x.Length; i++)
+            {
+                slopes[i] -= price * factors[i];
+                sizes[i] += Math.Abs(price * factors[i]);
+            }
+        }
+
+        for (var i = 0; i < x.Length; i++)
+        {
+            Assert.InRange(x[i], lower[i], upper[i]);
+            if (Math.Abs(slopes[i]) <= 1e-9 * sizes[i] + 1e-12 * sizes.Max()) continue;
+            Assert.Equal(slopes[i] > 0 ? lower[i] : upper[i], x[i]);
+        }
+    }
+
+    /// <summary>
+    /// The lowest value of two inputs from 0 to 5, or null if no point keeps every limit. It is where the slopes are 0,
+    /// or where they are 0 along one limit, or at a corner. So try all of those that keep the limits.
+    /// </summary>
+    private static Fraction? LowestInFractions(Matrix<double> hessian, double[] costs, LinearConstraint[] constraints)
+    {
+        // each limit is a * x + b * y <= c
+        List<(Fraction A, Fraction B, Fraction C)> limits = [(-1, 0, 0), (0, -1, 0), (1, 0, 5), (0, 1, 5)];
+        foreach (var constraint in constraints)
+        {
+            var (a, b) = ((long)constraint.Factors[0], (long)constraint.Factors[1]);
+            if (double.IsFinite(constraint.Upper)) limits.Add((a, b, (long)constraint.Upper));
+            if (double.IsFinite(constraint.Lower)) limits.Add((-a, -b, -(long)constraint.Lower));
+        }
+
+        Fraction h = (long)hessian[0, 0], k = (long)hessian[0, 1], l = (long)hessian[1, 1];
+        Fraction c = (long)costs[0], d = (long)costs[1];
+
+        // two equations at a time: both slopes, the slope along a limit with the limit, or two limits
+        var slopes = new[] { (h, k, -c), (k, l, -d) };
+        var along = limits.Select(limit =>
+            ((limit.B * h - limit.A * k, limit.B * k - limit.A * l, limit.A * d - limit.B * c), limit));
+        var pairs = limits.SelectMany(p => limits.Select(q => (p, q))).Concat(along).Append((slopes[0], slopes[1]));
+
+        Fraction? lowest = null;
+        foreach (var ((a, b, right), (e, f, otherRight)) in pairs)
+        {
+            var determinant = a * f - b * e;
+            if (determinant == 0) continue;
+            var x = (right * f - b * otherRight) / determinant;
+            var y = (a * otherRight - right * e) / determinant;
+            if (limits.Any(limit => limit.A * x + limit.B * y > limit.C)) continue;
+
+            var value = (h * x * x + 2 * k * x * y + l * y * y) / 2 + c * x + d * y;
+            if (lowest is null || value < lowest) lowest = value;
+        }
+
+        return lowest;
+    }
+
+    private static void AssertClose(ReadOnlySpan<double> expected, ReadOnlySpan<double> actual)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], actual[i], 1e-12);
+        }
+    }
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Charts as SVG: line charts, scatter plots, bar charts, histograms, box plots, error bars, uncertainty bands, heat maps, contour plots and vector fields, with linear, log and date axes. Needs nothing but .NET, so it also runs on a server.</Description>
+    <PackageTags>plot;plotting;chart;charts;graph;svg;visualization;data-visualization;line-chart;scatter-plot;bar-chart;histogram;box-plot;error-bars;heatmap;contour</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Covary.Plots.Tests" />
+  </ItemGroup>
+
+</Project>

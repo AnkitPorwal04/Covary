@@ -1,0 +1,71 @@
+using System.ComponentModel;
+using System.Numerics;
+using System.Numerics.Tensors;
+
+namespace Covary.Numerics.LinearAlgebra;
+
+/// <summary>The norm (length) of a vector, and the inner product of two complex vectors.</summary>
+public static class VectorOperations
+{
+    extension<T>(Vector<T> vector) where T : IFloatingPointIeee754<T>
+    {
+        public T SquaredNorm => vector.Dot(vector);
+
+        /// <summary>The Euclidean or L2 norm, root(sum_i(v_i^2)).</summary>
+        public T Norm
+        {
+            get
+            {
+                var squared = vector.SquaredNorm;
+                if (T.IsNormal(squared)) return T.Sqrt(squared);
+
+                // the vector is 0, or its squares do not fit in T. For a double, 1e200^2 is infinite and 1e-200^2 is 0
+                var largest = vector.Length == 0 ? T.Zero : T.Abs(TensorPrimitives.MaxMagnitude(vector.AsSpan()));
+                if (largest == T.Zero || !T.IsFinite(largest)) return largest;
+
+                // so divide by the largest entry first. The squares are then at most 1, and one of them is 1
+                return largest * T.Sqrt((vector / largest).SquaredNorm);
+            }
+        }
+    }
+
+    extension(Vector<Complex> vector)
+    {
+        public double SquaredNorm => vector.InnerProduct(vector).Real;
+
+        public double Norm
+        {
+            get
+            {
+                var norm = 0.0;
+                foreach (var value in vector.AsSpan())
+                {
+                    // hypot(a, b) = root(a^2 + b^2), worked out so that the squares cannot overflow
+                    norm = double.Hypot(norm, value.Magnitude);
+                }
+
+                return norm;
+            }
+        }
+
+        /// <summary>The sum of conjugate(vector[i]) * other[i]. Some books conjugate the second instead.</summary>
+        public Complex InnerProduct(Vector<Complex> other)
+        {
+            vector.CheckSameLength(other);
+
+            // conjugate(z) * z = |z|^2, so a vector with itself gives its squared norm
+            // without the conjugate, [1, i] would give 1 + i^2 = 0
+            var sum = Complex.Zero;
+            for (var i = 0; i < vector.Length; i++)
+            {
+                sum += Complex.Conjugate(vector[i]) * other[i];
+            }
+
+            return sum;
+        }
+    }
+
+    /// <summary>What Vector&lt;double&gt; v = [1, 2] calls. It does the same as Vector.From.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Vector<T> CreateVector<T>(ReadOnlySpan<T> values) where T : INumberBase<T> => Vector<T>.From(values);
+}

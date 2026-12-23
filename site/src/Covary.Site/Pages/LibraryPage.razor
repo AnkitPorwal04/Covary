@@ -1,0 +1,61 @@
+@* Every package, with its areas and the names of its types. *@
+<PageFrame Address="@Address" Title="Library" Description="Every package, area and type of Covary.">
+    <NavyTop>
+        <div class="space-y-4.5">
+            <h1>Library</h1>
+            <p class="text-lead leading-body">
+                @Library.Count packages and @Library.Sum(package => package.Types.Count) types for .NET.
+                The page of each package says what every type does, and how to add it.
+            </p>
+            <p class="flex flex-wrap gap-x-7 gap-y-1">
+                <a href="#first-program">See a first program</a>
+                @if (HasAccuracy)
+                {
+                    <a href="@AccuracyPage.Address">See how accurate the answers are</a>
+                }
+            </p>
+        </div>
+        <AddPackage Name="@Library[0].Name" />
+    </NavyTop>
+    <div class="edge space-y-9 pt-gutter pb-16" id="main:text">
+        @foreach (var package in Library)
+        {
+            <section class="space-y-4">
+                <h2><PlainLink Address="@package.Address"><TypeName Name="@package.Name" /></PlainLink></h2>
+                <p class="max-w-reading">@package.Description</p>
+                <ul class="border-y border-line text-base">
+                    @foreach (var area in package.Areas)
+                    {
+                        <li class="grid grid-cols-1 gap-x-gutter gap-y-1 border-line py-3 not-first:border-t md:grid-cols-[10rem_minmax(0,1fr)]">
+                            @if (area.Name != "")
+                            {
+                                <PlainLink Address="@area.Address" Class="font-semibold">@area.Title</PlainLink>
+                            }
+                            <ul class="flex flex-wrap gap-x-5 gap-y-1 only:col-span-full">
+                                @foreach (var type in area.Types)
+                                {
+                                    <li><PlainLink Address="@type.Address"><TypeName Name="@type.Name" /></PlainLink></li>
+                                }
+                            </ul>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+        <FirstProgram Package="Library[0]" />
+    </div>
+</PageFrame>
+
+@code {
+    public const string Address = "/library/";
+
+    /// <summary>The start of a breadcrumb.</summary>
+    public static (string Name, string Address) Step => ("Library", Address);
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<LibraryPackage> Library { get; set; }
+
+    /// <summary>Whether this build has the accuracy page, which can be a draft.</summary>
+    [Parameter]
+    public bool HasAccuracy { get; set; }
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="drawing" aria-hidden="true" viewBox="0 0 320 200" stroke-linecap="round" stroke-linejoin="round">
+  <title>Each part of the page takes the colour of its nearest dot</title>
+  <g fill="var(--color-ground)" stroke="var(--color-line)" stroke-width="1.2">
+    <path d="M8 8L78.5 8L80.6 50.6L31.9 95.6L8 96.9Z"/>
+    <path d="M93 139.8L31.9 95.6L80.6 50.6L115.5 70.5L127.6 99.6L125.5 121Z"/>
+    <path d="M82.1 192L8 192L8 96.9L31.9 95.6L93 139.8Z"/>
+    <path d="M78.5 8L166.8 8L165.4 20.6L115.5 70.5L80.6 50.6Z"/>
+    <path d="M149.7 192L82.1 192L93 139.8L125.5 121L161.5 140.1Z"/>
+  </g>
+  <g fill="var(--color-apricot)" stroke="var(--color-line)" stroke-width="1.2">
+    <path d="M161.5 140.1L125.5 121L127.6 99.6L183.1 70.2L219 95.5L219.4 101L186.7 137.5Z"/>
+    <path d="M166.8 8L241.2 8L249.8 52.5L219 95.5L183.1 70.2L165.4 20.6Z"/>
+    <path d="M246.2 192L215 192L186.7 137.5L219.4 101L267.7 136.4Z"/>
+    <path d="M312 70.6L312 126.9L267.7 136.4L219.4 101L219 95.5L249.8 52.5Z"/>
+    <path d="M241.2 8L312 8L312 70.6L249.8 52.5Z"/>
+  </g>
+  <path d="M215 192L149.7 192L161.5 140.1L186.7 137.5Z" fill="var(--color-ground)" stroke="var(--color-line)" stroke-width="1.2"/>
+  <path d="M312 126.9L312 192L246.2 192L267.7 136.4Z" fill="var(--color-apricot)" stroke="var(--color-line)" stroke-width="1.2"/>
+  <path d="M183.1 70.2L127.6 99.6L115.5 70.5L165.4 20.6Z" fill="var(--color-ground)" stroke="var(--color-line)" stroke-width="1.2"/>
+  <g fill="var(--color-blue)">
+    <circle cx="40" cy="40" r="7"/>
+    <circle cx="88" cy="92" r="7"/>
+    <circle cx="46" cy="150" r="7"/>
+    <circle cx="120" cy="36" r="7"/>
+    <circle cx="132" cy="168" r="7"/>
+  </g>
+  <g fill="var(--color-rust)">
+    <circle cx="168" cy="100" r="7"/>
+    <circle cx="206" cy="46" r="7"/>
+    <circle cx="226" cy="152" r="7"/>
+    <circle cx="270" cy="92" r="7"/>
+    <circle cx="288" cy="30" r="7"/>
+  </g>
+  <circle cx="176" cy="178" r="7" fill="var(--color-blue)"/>
+  <circle cx="288" cy="176" r="7" fill="var(--color-rust)"/>
+  <circle cx="150" cy="66" r="7" fill="var(--color-blue)"/>
+</svg>

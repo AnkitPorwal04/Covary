@@ -1,0 +1,308 @@
+using Covary.Numerics.LinearAlgebra;
+using Covary.Numerics.Optimization;
+using Covary.Numerics.Statistics;
+using static Covary.Numerics.ValueChecks;
+
+namespace Covary.Numerics.TimeSeries;
+
+/// <summary>
+/// Exponential smoothing, or the Holt-Winters method: forecasts a series such as monthly sales, with its season and a
+/// prediction interval. Recent values count for more than old ones. If the season grows with the level, pass
+/// logarithms.
+/// </summary>
+/// <remarks>
+/// The interval assumes that the future drifts as the past did, so it cannot foresee a trend that stops. Far ahead it
+/// is too narrow if the series grows and its level drifts: two years ahead, with three years of months, 95% held about
+/// 80% of the time.
+/// <para>
+/// Logarithms need every value above 0. After them, Math.Exp(Predict(step)) is the median, and Math.Exp of both ends is
+/// the interval. A sum of logarithms is no sum of sales, so PredictionIntervalForSum has no meaning then.
+/// </para>
+/// </remarks>
+public sealed class ExponentialSmoothing
+{
+    // the time grows with the cube of the period
+    private const int LongestPeriod = 60;
+
+    // misses below this share of the values are only rounding
+    private const double SmallestShare = 1e-12;
+
+    private readonly Weights _weights;
+    private readonly Smoothed _smoothed;
+    private readonly double _deviation;
+    private readonly int _degreesOfFreedom;
+
+    // Akaike's information criterion for small samples (AICc): lower is better
+    private readonly double _criterion;
+
+    private ExponentialSmoothing(Smoothed smoothed, Weights weights, int weightsFitted)
+    {
+        _smoothed = smoothed;
+        _weights = weights;
+        Residuals = smoothed.Misses;
+
+        // k counts what was fitted: the start, the weights and the variance. n * log(sum / n) falls with each of them,
+        // also if it only follows noise, and the rest is the price for that
+        double n = Residuals.Length;
+        double k = smoothed.UnitEnds.Length + weightsFitted + 1;
+        var sum = Residuals.SquaredNorm;
+        _criterion = n * Math.Log(sum / n) + 2 * k + 2 * k * (k + 1) / (n - k - 1);
+
+        _degreesOfFreedom = Residuals.Length - smoothed.UnitEnds.Length - weightsFitted;
+        _deviation = Math.Sqrt(sum / _degreesOfFreedom);
+    }
+
+    /// <summary>How much the forecast rises with each step, or 0 if the values do not show a trend.</summary>
+    /// <remarks>
+    /// With fewer than period + 7 values it is always 0, and with few more only a steep trend shows. Without a season,
+    /// the period is 1.
+    /// </remarks>
+    public double Trend => _smoothed.End.Trend;
+
+    /// <summary>Each value minus its forecast from the ones before it.</summary>
+    /// <remarks><see cref="HypothesisTest.LjungBox"/> of them shows whether something is left to forecast.</remarks>
+    public Vector<double> Residuals { get; }
+
+    /// <summary>
+    /// Fits a series without a season, such as one value for each year. It needs at least 5, and 8 to have a trend.
+    /// </summary>
+    /// <inheritdoc cref="Fit(ReadOnlySpan{double}, int)" path="/exception" />
+    public static ExponentialSmoothing Fit(ReadOnlySpan<double> values) => FitChecked(values, period: 1);
+
+    /// <summary>
+    /// Fits a series with a season. It finds the weights by itself, and has a trend only if the values show one.
+    /// </summary>
+    /// <remarks>
+    /// With fewer than period + 7 values there is no <see cref="Trend"/>, so the forecast is too low if the series
+    /// grows. One more value can change the choice, and the forecast then jumps, often by a good part of the interval.
+    /// </remarks>
+    /// <param name="values">
+    /// The oldest first, at equal steps and without gaps. It needs two periods, and at least 5 values.
+    /// </param>
+    /// <param name="period">
+    /// The number of values in a season, from 2 to 60: 12 for months, 4 for quarters, and 7 for days with a week.
+    /// </param>
+    /// <exception cref="CalculationException">The values follow a line and a season exactly.</exception>
+    public static ExponentialSmoothing Fit(ReadOnlySpan<double> values, int period)
+    {
+        if (period is < 2 or > LongestPeriod)
+            throw new ArgumentOutOfRangeException(
+                nameof(period), period, $"period must be from 2 to {LongestPeriod}. For days, use 7 for the week");
+
+        return FitChecked(values, period);
+    }
+
+    private static ExponentialSmoothing FitChecked(ReadOnlySpan<double> values, int period)
+    {
+        var fewest = Math.Max(2 * period, 5);
+        if (values.Length < fewest)
+            throw new ArgumentException(
+                $"At least {fewest} values are required, but there are {values.Length}", nameof(values));
+        CheckNoGaps(values, period);
+
+        // a trend is two more unknowns: how fast the series rises at first, and a weight. Forecasts of a series that
+        // has none are worse with it, so it has to earn its place
+        var series = Vector<double>.From(values);
+        var level = FitWeights(series, period, hasTrend: false);
+        if (values.Length < period + 7) return level; // too few to judge a trend by: AICc would divide by 0
+
+        var trend = FitWeights(series, period, hasTrend: true);
+
+        return trend._criterion < level._criterion ? trend : level;
+    }
+
+    private static void CheckNoGaps(ReadOnlySpan<double> values, int period)
+    {
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (!double.IsFinite(values[i]))
+                throw new ArgumentException(
+                    $"values[{i}] is {values[i]}, but must be finite. Put an estimate in its place, such as the mean " +
+                    $"of the values {period} before and after it. Leaving it out would move every later value in time",
+                    nameof(values));
+        }
+    }
+
+    private static ExponentialSmoothing FitWeights(Vector<double> values, int period, bool hasTrend)
+    {
+        var hasSeason = period > 1;
+
+        // with weights of 0 nothing is learned on the way: a regression with a line and a mean for each month
+        var regression = Smooth(values, period, hasTrend, new Weights(0, 0, 0));
+        var size = values.AsSpan().ToArray().Max(Math.Abs);
+        if (regression.Misses.Norm <= SmallestShare * size * Math.Sqrt(values.Length))
+            throw new CalculationException(
+                "The values never change, or follow a line and a season exactly, so there are no errors to learn from");
+
+        // -2 * the log likelihood of normal errors, apart from a constant, as a mean over the values. The determinant
+        // allows for the start, which is not known but fitted. This is restricted maximum likelihood (REML)
+        double Cost(Vector<double> w)
+        {
+            var smoothed = Smooth(values, period, hasTrend, new Weights(w[0], w[1], w[2]));
+            var free = values.Length - smoothed.UnitEnds.Length;
+
+            return (free * Math.Log(smoothed.Misses.SquaredNorm) + smoothed.Root.LogDeterminant) / values.Length;
+        }
+
+        // the cost can have several valleys, so start the search from the lowest point of a coarse grid
+        double[] levels = [0.05, 0.3, 0.8];
+        var grid =
+            from level in levels
+            from trend in hasTrend ? levels : [0]
+            from season in hasSeason ? levels : [0]
+            select Vector<double>.From([level, trend, season]);
+
+        var search = new LimitedMemoryBfgs<double>(tolerance: 1e-5, maxIterations: 100);
+        var best = search.Minimize(
+            Cost, grid.MinBy(Cost)!, lower: [0, 0, 0], upper: [1, hasTrend ? 1 : 0, hasSeason ? 1 : 0]).Position;
+
+        var weights = new Weights(best[0], best[1], best[2]);
+        var weightsFitted = 1 + (hasTrend ? 1 : 0) + (hasSeason ? 1 : 0);
+
+        return new ExponentialSmoothing(Smooth(values, period, hasTrend, weights), weights, weightsFitted);
+    }
+
+    /// <summary>Finds the start that suits the values best, and follows them from there.</summary>
+    private static Smoothed Smooth(Vector<double> values, int period, bool hasTrend, Weights weights)
+    {
+        // the start x is a level, a season for each month but the first, and perhaps a trend
+        // the first month needs none, as adding 1 to every month and taking it from the level changes nothing
+        var unknowns = hasTrend ? period + 1 : period;
+        var ends = Enumerable.Range(0, unknowns)
+            .Select(j => State.From(Vector<double>.Create(unknowns, i => i == j ? 1 : 0), period)).ToArray();
+
+        // each miss is linear in the start x: misses = plain + U * x. So follow the values from a start of zeros for
+        // plain, and zeros from a start of 1 in one unknown for each column of U. x is then plain least squares:
+        // U^T * U * x = -U^T * plain, and following the values again from x gives the misses with all their digits
+        var zeros = new double[values.Length];
+        var u = Matrix<double>.FromColumns([.. ends.Select(end => end.Follow(zeros, weights))]);
+        var plain = Vector<double>.From(new State(period).Follow(values.AsSpan(), weights));
+        var transpose = u.Transpose();
+        var root = Cholesky<double>.Factorize(transpose * u);
+        var x = root.Solve(-(transpose * plain));
+
+        var state = State.From(x, period);
+        var misses = Vector<double>.From(state.Follow(values.AsSpan(), weights));
+
+        return new Smoothed(misses, state, ends, root);
+    }
+
+    /// <summary>The forecast this many steps after the last value, where 1 is the next one.</summary>
+    public double Predict(int step)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(step, 1);
+
+        return _smoothed.End.Forecast(step);
+    }
+
+    /// <summary>The range where the value this many steps after the last one falls with this probability.</summary>
+    /// <remarks>
+    /// It is wider than the usual formula for this method, which takes the start as known. With three years, each month
+    /// was seen only three times, so its own average is uncertain too.
+    /// </remarks>
+    public PredictionInterval PredictionIntervalAt(int step, double probability)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(step, 1);
+
+        return IntervalForSum(step, step, probability);
+    }
+
+    /// <summary>
+    /// The range where the sum of the next values falls with this probability, such as 12 for the sales of a year.
+    /// </summary>
+    /// <remarks>
+    /// To add up the ends of 12 intervals gives too wide a range, because the errors partly cancel. This one is a
+    /// little too narrow if the level drifts: for the next 12 months, 95% held 75% to 94% of the time.
+    /// </remarks>
+    public PredictionInterval PredictionIntervalForSum(int steps, double probability)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(steps, 1);
+
+        return IntervalForSum(1, steps, probability);
+    }
+
+    private PredictionInterval IntervalForSum(int first, int last, double probability)
+    {
+        CheckInsideZeroToOne(probability, nameof(probability));
+        var steps = Enumerable.Range(first, last - first + 1).ToArray();
+
+        // the sum misses for two reasons that are independent, so their variances add. First, the start was fitted, and
+        // the forecast is linear in it. This is the leverage of a regression, v^T * (U^T * U)^-1 * v
+        var v = Array.ConvertAll(_smoothed.UnitEnds, end => steps.Sum(end.Forecast));
+        var variance = _smoothed.Root.SolveLower(Vector<double>.From(v)).SquaredNorm;
+
+        // second, the errors still to come. One of size 1 at step i counts once at i, and moves the state, and so every
+        // later step as well
+        var afterError = new State(_smoothed.End.Period);
+        afterError.Learn(1, _weights);
+        for (var i = 1; i <= last; i++)
+        {
+            var effect = steps.Where(step => step >= i).Sum(step => step == i ? 1 : afterError.Forecast(step - i));
+            variance += effect * effect;
+        }
+
+        var interval = ConfidenceInterval.Around(
+            steps.Sum(Predict), _deviation * Math.Sqrt(variance), _degreesOfFreedom, probability);
+
+        return new PredictionInterval(interval.Lower, interval.Upper, probability);
+    }
+
+    /// <summary>
+    /// How much of each miss goes into the level, how much of that into the trend, and how much of the rest into the
+    /// season. Each is from 0 to 1.
+    /// </summary>
+    private readonly record struct Weights(double Level, double Trend, double Season);
+
+    /// <summary>
+    /// The misses on the way, the state at the end, where a start of 1 in each unknown ends, and the root of U^T * U,
+    /// where column j of U has the misses from a start of 1 in unknown j.
+    /// </summary>
+    private sealed record Smoothed(Vector<double> Misses, State End, State[] UnitEnds, Cholesky<double> Root);
+
+    /// <summary>What is known at one time: a level, a trend for each step, and a season for each month.</summary>
+    private sealed class State(int period)
+    {
+        private readonly double[] _season = new double[period]; // how far each month is from the level
+        private int _next; // the month of the next value
+
+        public int Period => period;
+        public double Level { get; private set; }
+        public double Trend { get; private set; }
+
+        /// <summary>From the level, the season of each month but the first, and the trend, if there is one.</summary>
+        public static State From(Vector<double> start, int period)
+        {
+            var state = new State(period) { Level = start[0], Trend = start.Length > period ? start[period] : 0 };
+            start.AsSpan()[1..period].CopyTo(state._season.AsSpan(1));
+
+            return state;
+        }
+
+        public double Forecast(int step) => Level + step * Trend + _season[(_next + step - 1) % period];
+
+        /// <summary>Forecasts each value, learns from it, and gives the misses.</summary>
+        public double[] Follow(ReadOnlySpan<double> values, Weights weights)
+        {
+            var misses = new double[values.Length];
+            for (var i = 0; i < values.Length; i++)
+            {
+                misses[i] = values[i] - Forecast(1);
+                Learn(misses[i], weights);
+            }
+
+            return misses;
+        }
+
+        /// <summary>One step on. The next value was this far above its forecast.</summary>
+        public void Learn(double miss, Weights weights)
+        {
+            // the textbook has weighted averages: level = w * (value - season) + (1 - w) * (level + trend)
+            // with value = level + trend + season + miss, that is level + trend + w * miss, and the others are alike
+            // for a level of 10, a trend of 1, a value of 15 and w = 1/2, the miss is 4 and the new level is 13
+            Level += Trend + weights.Level * miss;
+            Trend += weights.Level * weights.Trend * miss;
+            _season[_next] += (1 - weights.Level) * weights.Season * miss;
+            _next = (_next + 1) % period;
+        }
+    }
+}

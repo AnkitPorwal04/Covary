@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Gaussian process regression (kriging) for .NET. Fit a curve through noisy data, and see how uncertain it is at each point. Has RBF, Matern, periodic and rational quadratic kernels that you can add and multiply, takes one input or several, and can find the settings (hyperparameters) from the data.</Description>
+    <PackageTags>gaussian-process;gaussian-processes;gaussian-process-regression;kriging;regression;curve-fitting;kernel;rbf;matern;uncertainty;bayesian;hyperparameters;machine-learning;statistics</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Covary.Numerics/Covary.Numerics.csproj" />
+    <InternalsVisibleTo Include="Covary.GaussianProcesses.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- the rivals live here and nowhere else, so that no Covary package can ever depend on one -->
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
+    <PackageReference Include="MathNet.Numerics" Version="[5.0.0]" />
+    <PackageReference Include="Tuna" Version="[0.8.0]" />
+    <ProjectReference Include="../../src/Covary.Numerics/Covary.Numerics.csproj" />
+  </ItemGroup>
+
+  <!-- 89 MB, and only for Windows on an Intel or AMD processor, so it has to be asked for -->
+  <ItemGroup Condition="'$(COVARY_COMPARE_MKL)' == 'true'">
+    <PackageReference Include="MathNet.Numerics.MKL.Win" Version="[3.0.0]" />
+  </ItemGroup>
+
+  <!-- only the library of Tuna, and not the code generator that comes with it, which would run in every build.
+       ExcludeAssets="analyzers" on its package does not stop that -->
+  <Target Name="LeaveOutTunaGenerator" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Tuna'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

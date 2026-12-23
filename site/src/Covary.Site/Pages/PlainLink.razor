@@ -1,0 +1,14 @@
+@* A link that is underlined only under the mouse, for lists where everything is a link. *@
+<a class="@($"no-underline hover:underline {Class}")" href="@Address">@ChildContent</a>
+
+@code {
+    /// <summary>None in a template, where the script gives it one.</summary>
+    [Parameter, EditorRequired]
+    public required string? Address { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter, EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+}

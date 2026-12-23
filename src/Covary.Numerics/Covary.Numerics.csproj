@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Maths for .NET, in plain C#: linear algebra, statistics, hypothesis tests, probability distributions, linear and logistic regression, curve fitting, derivatives, integrals, differential equations, interpolation, Fourier transforms (FFT), Kalman filters, special functions, optimisation, and linear and quadratic programming. Also fractions, prime numbers and polynomials.</Description>
+    <PackageTags>math;maths;mathematics;numerics;numerical-methods;scientific-computing;linear-algebra;matrix;sparse-matrix;eigenvalues;svd;statistics;hypothesis-testing;t-test;anova;probability;distributions;regression;linear-regression;logistic-regression;curve-fitting;least-squares;calculus;automatic-differentiation;integration;differential-equations;ode;interpolation;spline;fourier;fft;kalman-filter;special-functions;optimization;linear-programming</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Covary.Numerics.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Numerics.Tensors" Version="11.0.1" />
+  </ItemGroup>
+
+</Project>

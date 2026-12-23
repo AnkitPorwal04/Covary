@@ -1,0 +1,15 @@
+@* The types of an area, with the summary of each. *@
+<dl class="border-b border-line text-base">
+    @foreach (var type in Area.Types)
+    {
+        <div class="grid grid-cols-1 gap-x-gutter border-t border-line py-2.5 md:grid-cols-[14rem_minmax(0,1fr)]">
+            <dt><PlainLink Address="@type.Address"><TypeName Name="@type.Name" /></PlainLink></dt>
+            <dd class="max-w-reading">@((MarkupString)type.Comment.Summary)</dd>
+        </div>
+    }
+</dl>
+
+@code {
+    [Parameter, EditorRequired]
+    public required LibraryArea Area { get; set; }
+}

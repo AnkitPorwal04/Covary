@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="drawing" aria-hidden="true" viewBox="0 0 320 200">
+  <title>Twenty-five dots in a square, built from layers of 1, 3, 5, 7 and 9</title>
+  <g fill="var(--color-blue)">
+    <circle cx="98" cy="164" r="11.5"/>
+    <circle cx="98" cy="102" r="11.5"/>
+    <circle cx="98" cy="40" r="11.5"/>
+    <circle cx="129" cy="102" r="11.5"/>
+    <circle cx="129" cy="40" r="11.5"/>
+    <circle cx="160" cy="164" r="11.5"/>
+    <circle cx="160" cy="133" r="11.5"/>
+    <circle cx="160" cy="102" r="11.5"/>
+    <circle cx="160" cy="40" r="11.5"/>
+    <circle cx="191" cy="40" r="11.5"/>
+    <circle cx="222" cy="164" r="11.5"/>
+    <circle cx="222" cy="133" r="11.5"/>
+    <circle cx="222" cy="102" r="11.5"/>
+    <circle cx="222" cy="71" r="11.5"/>
+    <circle cx="222" cy="40" r="11.5"/>
+  </g>
+  <g fill="var(--color-apricot)" stroke="var(--color-blue)" stroke-width="2">
+    <circle cx="98" cy="133" r="11.5"/>
+    <circle cx="98" cy="71" r="11.5"/>
+    <circle cx="129" cy="164" r="11.5"/>
+    <circle cx="129" cy="133" r="11.5"/>
+    <circle cx="129" cy="71" r="11.5"/>
+    <circle cx="160" cy="71" r="11.5"/>
+    <circle cx="191" cy="164" r="11.5"/>
+    <circle cx="191" cy="133" r="11.5"/>
+    <circle cx="191" cy="102" r="11.5"/>
+    <circle cx="191" cy="71" r="11.5"/>
+  </g>
+</svg>

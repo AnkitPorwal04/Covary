@@ -1,0 +1,40 @@
+<svg viewBox="0 0 800 327" width="800" height="327" font-family="system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100%" height="100%" fill="#fff" />
+  <path d="M75.5 94V276.87" stroke="#e5e5e5" />
+  <path d="M239.58 94V276.87" stroke="#e5e5e5" />
+  <path d="M403.66 94V276.87" stroke="#e5e5e5" />
+  <path d="M567.75 94V276.87" stroke="#e5e5e5" />
+  <path d="M731.83 94V276.87" stroke="#e5e5e5" />
+  <path d="M48.4 270.09H780" stroke="#e5e5e5" />
+  <path d="M48.4 237.28H780" stroke="#e5e5e5" />
+  <path d="M48.4 204.46H780" stroke="#e5e5e5" />
+  <path d="M48.4 171.64H780" stroke="#e5e5e5" />
+  <path d="M48.4 138.83H780" stroke="#e5e5e5" />
+  <path d="M48.4 106.01H780" stroke="#e5e5e5" />
+  <svg x="48.4" y="94" width="731.6" height="182.87" viewBox="48.4 94 731.6 182.87">
+    <path d="M75.5 270.09L85.94 259.81L96.38 249.85L106.82 240.22L117.27 230.9L127.71 221.91L138.15 213.24L148.59 204.89L159.03 196.86L169.48 189.15L179.92 181.77L190.36 174.71L200.8 167.97L211.24 161.55L221.69 155.45L232.13 149.68L242.57 144.23L253.01 139.1L263.46 134.29L273.9 129.8L284.34 125.64L294.78 121.79L305.22 118.27L315.67 115.07L326.11 112.2L336.55 109.64L346.99 107.41L357.44 105.5L367.88 103.91L378.32 102.64L388.76 101.7L399.2 101.07L409.65 100.77L420.09 100.79L430.53 101.14L440.97 101.8L451.42 102.79L461.86 104.1L472.3 105.73L482.74 107.68L493.18 109.95L503.63 112.55L514.07 115.47L524.51 118.71L534.95 122.27L545.39 126.15L555.84 130.36L566.28 134.88L576.72 139.73L587.16 144.91L597.61 150.4L608.05 156.21L618.49 162.35L628.93 168.81L639.37 175.59L649.82 182.69L660.26 190.12L670.7 197.87L681.14 205.94L691.59 214.33L702.03 223.04L712.47 232.07L722.91 241.43L733.35 251.11L743.8 261.11L752.9 270.09" fill="none" stroke="#128066" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M75.5 270.09L83.72 261.97L91.77 254.22L101.49 245.14L111.22 236.36L120.74 228.09L130.07 220.31L139.22 212.99L148.19 206.14L157 199.73L165.65 193.75L174.16 188.19L182.53 183.04L190.76 178.3L198.87 173.94L206.85 169.97L214.72 166.38L222.48 163.16L230.14 160.3L237.69 157.8L245.14 155.65L252.5 153.85L259.77 152.39L266.95 151.27L274.05 150.49L281.06 150.03L287.99 149.9L294.84 150.08L301.62 150.59L308.32 151.41L314.94 152.54L321.49 153.98L327.97 155.73L334.38 157.77L340.71 160.11L346.98 162.75L353.17 165.68L359.3 168.89L365.35 172.39L371.33 176.16L377.24 180.21L383.09 184.54L388.86 189.13L394.56 193.98L400.19 199.1L405.75 204.47L411.23 210.09L416.65 215.95L421.99 222.06L427.27 228.41L432.46 234.98L437.59 241.79L442.65 248.82L447.63 256.07L452.54 263.53L456.69 270.09" fill="none" stroke="#b04c06" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M75.5 270.09L84.48 262.49L93.28 255.25L103.76 246.9L114.19 238.91L124.4 231.41L134.4 224.38L144.2 217.81L153.82 211.68L163.26 205.99L172.53 200.71L181.64 195.85L190.59 191.39L199.4 187.31L208.08 183.63L216.62 180.31L225.03 177.37L233.32 174.79L241.5 172.56L249.56 170.69L257.51 169.16L265.36 167.97L273.1 167.12L280.75 166.59L288.3 166.4L295.75 166.52L303.12 166.97L310.4 167.73L317.58 168.8L324.69 170.17L331.7 171.85L338.64 173.83L345.49 176.11L352.26 178.68L358.95 181.54L365.56 184.68L372.08 188.11L378.53 191.81L384.9 195.79L391.19 200.04L397.4 204.55L403.53 209.33L409.58 214.37L415.56 219.66L421.45 225.2L427.26 230.98L433 237.01L438.66 243.27L444.23 249.76L449.73 256.48L455.15 263.43L460.13 270.09" fill="none" stroke="#2f45b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+  <path d="M48.4 94V276.87H780" fill="none" stroke="#1b2140" />
+  <text x="75.5" y="294.87" text-anchor="middle" font-size="12" fill="#1b2140">0</text>
+  <text x="239.58" y="294.87" text-anchor="middle" font-size="12" fill="#1b2140">50</text>
+  <text x="403.66" y="294.87" text-anchor="middle" font-size="12" fill="#1b2140">100</text>
+  <text x="567.75" y="294.87" text-anchor="middle" font-size="12" fill="#1b2140">150</text>
+  <text x="731.83" y="294.87" text-anchor="middle" font-size="12" fill="#1b2140">200</text>
+  <text x="40.4" y="274.09" text-anchor="end" font-size="12" fill="#1b2140">0</text>
+  <text x="40.4" y="241.28" text-anchor="end" font-size="12" fill="#1b2140">10</text>
+  <text x="40.4" y="208.46" text-anchor="end" font-size="12" fill="#1b2140">20</text>
+  <text x="40.4" y="175.64" text-anchor="end" font-size="12" fill="#1b2140">30</text>
+  <text x="40.4" y="142.83" text-anchor="end" font-size="12" fill="#1b2140">40</text>
+  <text x="40.4" y="110.01" text-anchor="end" font-size="12" fill="#1b2140">50</text>
+  <text x="400" y="26" text-anchor="middle" font-size="16" fill="#1b2140">A ball thrown at 45 m/s</text>
+  <text x="414.2" y="316.87" text-anchor="middle" font-size="12" fill="#1b2140">Distance (m)</text>
+  <text x="16" y="185.43" text-anchor="middle" font-size="12" fill="#1b2140" transform="rotate(-90 16 185.43)">Height (m)</text>
+  <path d="M48.4 45H62.4" fill="none" stroke="#128066" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="68.4" y="49" text-anchor="start" font-size="12" fill="#1b2140">45 degrees, without air</text>
+  <path d="M48.4 63H62.4" fill="none" stroke="#b04c06" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="68.4" y="67" text-anchor="start" font-size="12" fill="#1b2140">45 degrees, with air</text>
+  <path d="M48.4 81H62.4" fill="none" stroke="#2f45b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="68.4" y="85" text-anchor="start" font-size="12" fill="#1b2140">40.6 degrees, the best with air</text>
+</svg>

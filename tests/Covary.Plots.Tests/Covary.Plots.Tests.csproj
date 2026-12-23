@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Covary.Plots/Covary.Plots.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,24 @@
+@* A page with lists beside it. On a narrow screen, each list is a closed box above the text. *@
+<div class="@($"grid grid-cols-2 gap-x-5 gap-y-7 pt-4 pb-16 md:gap-x-gutter md:pt-gutter {Widths}")">
+    @Lists
+    <article class="max-md:col-span-2" id="main:text">
+        @Text
+    </article>
+</div>
+
+@code {
+    /// <summary>Whether this is a lesson, which a wide screen shows with a list on both sides.</summary>
+    [Parameter]
+    public bool HasThree { get; set; }
+
+    /// <summary>One SideList or two.</summary>
+    [Parameter, EditorRequired]
+    public required RenderFragment Lists { get; set; }
+
+    [Parameter, EditorRequired]
+    public required RenderFragment Text { get; set; }
+
+    private string Widths => HasThree
+        ? "lesson-edge md:grid-cols-[14.5rem_minmax(0,1fr)] lg:grid-cols-[14.5rem_minmax(0,1fr)_10rem]"
+        : "edge md:grid-cols-[14.5rem_minmax(0,1fr)]";
+}

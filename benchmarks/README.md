@@ -1,0 +1,69 @@
+# Benchmarks
+
+`Covary.Benchmarks` times Covary alone, to compare one version with the next. `Covary.Comparison` times it beside Math.NET Numerics 5.0.0 and Tuna 0.8.0. The rivals are packages of that project only, so nothing in `src` can depend on them.
+
+## Compare a branch with main
+
+Commit first, and then name the benchmarks to time. Any part of a name will do that begins after a dot:
+
+```sh
+dotnet run benchmarks/Compare.cs -- Matrix Fourier
+```
+
+It times the branch and the point where it left main, in turns, and prints a table with both times and their ratio. On GitHub the machine is quieter, and has an Intel or AMD processor. The name of the branch that you push says what to time:
+
+```sh
+git push origin HEAD:refs/heads/time/Matrix+Fourier
+```
+
+The table is in the summary of the run, under Actions. A run stops after 15 minutes, so time a few benchmarks at once. Delete the branch afterwards:
+
+```sh
+git push origin --delete time/Matrix+Fourier
+```
+
+Trust a difference if all 8 rounds agree and it is more than a few percent. With 12 benchmarks, chance alone makes all rounds of one agree in 1 run of 11.
+
+## Compare Covary with the others
+
+Close everything else, plug in the charger, and run this from the root of the repository. It takes about 40 minutes, and the machine must not be used meanwhile:
+
+```sh
+dotnet run -c Release --project benchmarks/Covary.Comparison
+```
+
+It checks that all the answers agree, times everything, and writes a table in Markdown to `BenchmarkDotNet.Artifacts/results`, with the date, the machine, the runtime and the versions. Two shorter runs:
+
+```sh
+dotnet run -c Release --project benchmarks/Covary.Comparison -- check
+dotnet run -c Release --project benchmarks/Covary.Comparison -- --filter '*Fourier*' --job Dry
+```
+
+The first only checks the answers, which takes a minute or more. The second runs the Fourier transforms once, to see that they work, and its times mean nothing.
+
+### With MKL
+
+Math.NET can hand its matrices and Fourier transforms to Intel's MKL. That package has a stable version for Numerics 5 on Windows only, with an Intel or AMD processor, and is 89 MB, so it is left out unless you ask. In PowerShell:
+
+```powershell
+$env:COVARY_COMPARE_MKL = "true"
+dotnet run -c Release --project benchmarks/Covary.Comparison
+```
+
+This adds two columns. It cannot run on a Mac with Apple silicon.
+
+### What makes it fair
+
+- Every library gets the same numbers, already in its own types, and has to leave them as they were. `Libraries/` has one file for each, with every call that is timed.
+- Covary uses one thread. The others use several for large work, so each is shown with one thread and with its own default.
+- All of them are asked for the same: Q as well as R, vectors as well as values, and a Fourier transform without scaling.
+- Before the full run, the answers have to agree to 1e-9 of the largest number in each. Random samples have to have the right mean and variance.
+
+The times are for one machine, and say nothing about which library is more accurate. Some differences are left, and you should know them:
+
+- `Qr` in Covary scales and reorders the columns first, so its Q and R are not those of the others. Only the solution is compared.
+- `LinearRegression` in Covary also checks that the inputs are independent, with a second QR, and works out R^2. The others give the coefficients and the residuals. Math.NET also has a faster method, the normal equations, which loses more digits.
+- Covary checks its input for NaN and infinity. That is part of its time.
+- Covary and Math.NET draw normal samples from a `System.Random`. Tuna has its own interface for generators, so it uses its PCG64.
+- Every call makes a new result. Math.NET transforms in place, so its time includes a copy, and Tuna can reuse memory and Fourier plans. The rivals' regression times include adding the column of ones.
+- The eigenvalues and singular values stop at 512, because the method in Covary takes too long at 1024 to repeat it. The others would manage.

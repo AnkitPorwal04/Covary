@@ -1,0 +1,93 @@
+@* One type of the library, from its source. *@
+<PageFrame Address="@Type.Address" Title="@Type.Name" Description="@Type.Comment.Description"
+           Section="@LibraryPage.Address">
+    <NavyTop>
+        <div class="space-y-4">
+            <Breadcrumb Steps="Above" />
+            <h1><TypeName Name="@Type.Name" /></h1>
+            <div class="text-small text-quiet">
+                <p><code>using @Type.Namespace;</code></p>
+                <p class="-indent-[2ch] pl-[2ch]"><code><ColoredCode Parts="Type.Declaration" /></code></p>
+            </div>
+            <p class="text-small"><a href="@($"https://github.com/covary-dotnet/Covary/blob/main/src/{Type.File}")">Source on GitHub</a></p>
+        </div>
+        <p class="text-lead leading-body">@((MarkupString)Type.Comment.Summary)</p>
+    </NavyTop>
+    <Columns>
+        <Lists>
+            <LibraryList Page="@Type.Address" Area="Area" />
+        </Lists>
+        <Text>
+            <div class="max-w-reading space-y-2 text-base not-empty:mb-9"><CommentDetails Comment="Type.Comment" /></div>
+            <h2 class="mb-4">Members</h2>
+            @if (MemberNames.Length > MostInSight)
+            {
+                <ul class="mb-6 flex flex-wrap gap-x-5 gap-y-1 text-base">
+                    @foreach (var name in MemberNames)
+                    {
+                        <li><PlainLink Address="@($"#{name}")"><code>@name</code></PlainLink></li>
+                    }
+                </ul>
+            }
+            @foreach (var group in Type.Groups)
+            {
+                @if (group.Receiver is not null)
+                {
+                    <h3 class="mt-9 mb-4">Called on <code><ColoredCode Parts="group.Receiver" /></code></h3>
+                }
+                <dl class="border-b border-line">
+                    @foreach (var member in group.Members)
+                    {
+                        <div class="grid grid-cols-1 items-baseline gap-x-6 gap-y-2 border-t border-line py-4 lg:grid-cols-[26rem_minmax(0,1fr)]">
+                            <dt class="leading-snug" id="@member.Id">
+                                @* the type is on a line of its own, so that every name starts at the left *@
+                                @if (member.NameAt > 0)
+                                {
+                                    <p class="text-small text-quiet"><code><ColoredCode Parts="member.Signature.Take(member.NameAt)" /></code></p>
+                                }
+                                <p class="pl-[2ch] -indent-[2ch] text-lead"><code><Signature Parts="member.Signature.Skip(member.NameAt)" /></code></p>
+                            </dt>
+                            <dd class="max-w-reading space-y-2 text-small text-quiet empty:hidden">
+                                @if (member.Comment.Summary != "")
+                                {
+                                    <p class="text-base text-ink">@((MarkupString)member.Comment.Summary)</p>
+                                }
+                                <CommentDetails Comment="member.Comment" />
+                            </dd>
+                        </div>
+                    }
+                </dl>
+            }
+        </Text>
+    </Columns>
+</PageFrame>
+
+@code {
+    /// <summary>A page with more names than this starts with a list of them.</summary>
+    private const int MostInSight = 3;
+
+    [Parameter, EditorRequired]
+    public required LibraryType Type { get; set; }
+
+    /// <summary>Where the type is.</summary>
+    [Parameter, EditorRequired]
+    public required LibraryArea Area { get; set; }
+
+    /// <summary>Each name once, without constructors, indexers and operators.</summary>
+    private string[] MemberNames =>
+    [
+        .. Type.Groups
+            .SelectMany(group => group.Members)
+            .Select(member => member.Id)
+            .Where(id => char.IsUpper(id[0]) && !id.Contains('-')),
+    ];
+
+    private (string Name, string Address)[] Above
+    {
+        get
+        {
+            (string, string)[] package = [LibraryPage.Step, (Area.Package.Name, Area.Package.Address)];
+            return Area.Name == "" ? package : [.. package, (Area.Title, Area.Address)];
+        }
+    }
+}

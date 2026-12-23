@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Covary.Numerics/Covary.Numerics.csproj" />
+    <ProjectReference Include="../../src/Covary.Plots/Covary.Plots.csproj" />
+  </ItemGroup>
+
+</Project>

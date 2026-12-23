@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="drawing" aria-hidden="true" viewBox="0 0 320 200" stroke-linecap="round" stroke-linejoin="round">
+  <title>A circle cut into twelve wedges, which are laid side by side to make almost a rectangle</title>
+  <g fill="var(--color-blue)" stroke="var(--color-ground)" stroke-width="1.5">
+    <path d="M66 100L120 100A54 54 0 0 1 112.8 127Z"/>
+    <path d="M66 100L112.8 127A54 54 0 0 1 93 146.8Z"/>
+    <path d="M66 100L93 146.8A54 54 0 0 1 66 154Z"/>
+    <path d="M66 100L66 154A54 54 0 0 1 39 146.8Z"/>
+    <path d="M66 100L39 146.8A54 54 0 0 1 19.2 127Z"/>
+    <path d="M66 100L19.2 127A54 54 0 0 1 12 100Z"/>
+    <path d="M148 73.9L134 126.1A54 54 0 0 0 161.9 126.1Z"/>
+    <path d="M175.9 73.9L161.9 126.1A54 54 0 0 0 189.9 126.1Z"/>
+    <path d="M203.9 73.9L189.9 126.1A54 54 0 0 0 217.9 126.1Z"/>
+    <path d="M231.8 73.9L217.9 126.1A54 54 0 0 0 245.8 126.1Z"/>
+    <path d="M259.8 73.9L245.8 126.1A54 54 0 0 0 273.8 126.1Z"/>
+    <path d="M287.7 73.9L273.8 126.1A54 54 0 0 0 301.7 126.1Z"/>
+  </g>
+  <g fill="var(--color-apricot)" stroke="var(--color-ground)" stroke-width="1.5">
+    <path d="M66 100L12 100A54 54 0 0 1 19.2 73Z"/>
+    <path d="M66 100L19.2 73A54 54 0 0 1 39 53.2Z"/>
+    <path d="M66 100L39 53.2A54 54 0 0 1 66 46Z"/>
+    <path d="M66 100L66 46A54 54 0 0 1 93 53.2Z"/>
+    <path d="M66 100L93 53.2A54 54 0 0 1 112.8 73Z"/>
+    <path d="M66 100L112.8 73A54 54 0 0 1 120 100Z"/>
+    <path d="M161.9 126.1L148 73.9A54 54 0 0 1 175.9 73.9Z"/>
+    <path d="M189.9 126.1L175.9 73.9A54 54 0 0 1 203.9 73.9Z"/>
+    <path d="M217.9 126.1L203.9 73.9A54 54 0 0 1 231.8 73.9Z"/>
+    <path d="M245.8 126.1L231.8 73.9A54 54 0 0 1 259.8 73.9Z"/>
+    <path d="M273.8 126.1L259.8 73.9A54 54 0 0 1 287.7 73.9Z"/>
+    <path d="M301.7 126.1L287.7 73.9A54 54 0 0 1 315.7 73.9Z"/>
+  </g>
+</svg>

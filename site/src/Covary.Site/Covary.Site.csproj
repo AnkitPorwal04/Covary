@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- Without InvariantGlobalization, a lesson would write 0,607 on a computer set to French. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- Roslyn reads the source of the library, which has extension blocks. Version 4 does not know those. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jint" Version="4.18.2" />
+    <PackageReference Include="Markdig" Version="1.8.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
+    <ProjectReference Include="../Covary.Lessons/Covary.Lessons.csproj" />
+    <ProjectReference Include="../Covary.Site.Generator/Covary.Site.Generator.csproj" />
+  </ItemGroup>
+
+  <!--
+    Two files are not for a browser: site.css is for Tailwind, which writes the one that a browser gets, and the script
+    of KaTeX runs here. The katex folder is KaTeX 0.19.1, without its woff and ttf fonts for old browsers.
+  -->
+  <ItemGroup>
+    <Content
+      Include="assets/**"
+      Exclude="assets/site.css;assets/katex/katex.min.js"
+      CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets/katex/katex.min.js" Link="katex.min.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

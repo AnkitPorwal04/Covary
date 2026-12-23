@@ -1,0 +1,311 @@
+using Covary.Numerics.LinearAlgebra;
+using Covary.Numerics.Optimization;
+using static Covary.Numerics.Optimization.LinearConstraint;
+
+namespace Covary.Numerics.Tests.Optimization;
+
+/// <summary>Programs where a plain simplex method goes round in a circle, or rounding spoils its answer.</summary>
+public class LinearProgramRoundingTests
+{
+    private const double Infinity = double.PositiveInfinity;
+
+    [Fact]
+    public void Maximize_WhenTheSteepestStepsGoInACircle_FindsTheWayOut()
+    {
+        // the first four inputs are Chvatal's example. Six steps in the corner (0, 0, 0, 0) lead back to the first one
+        // the last input is held at 0. It and the last row only keep the method from scaling the rest
+        var result = LinearProgram.Maximize(
+            [10, -57, -9, -24, 1],
+            [
+                AtMost([0.5, -5.5, -2.5, 9, 0.1], 0),
+                AtMost([0.5, -1.5, -0.5, 1, 0.5], 0),
+                AtMost([1, 0, 0, 0, 1], 1),
+                AtMost([4, 0.25, 1, 0.125, 8], 100)
+            ],
+            lower: new double[5],
+            upper: [100, 100, 100, 100, 0]);
+
+        Assert.Equal(1, result.Value, 1e-12);
+        Assert.Equal([1, 0, 1, 0, 0], result.Position.AsSpan().ToArray(), new Within(1e-12));
+    }
+
+    [Theory]
+    [InlineData(38, 7)]
+    [InlineData(41, 7)]
+    public void Minimize_WhenRoundingHidesWhichLimitsMeet_DoesNotGoRoundInACircle(int places, double expected)
+    {
+        // a station at one place covers some of the others. What is the least that covers them all?
+        // many limits meet in each corner. Rounding of 1e-17 beside them hid that, and the steps never ended
+        double[] costs = [.. Enumerable.Range(0, places).Select(j => 1.0 + 7 * j % 5)];
+        var covered = Enumerable.Range(0, places).Select(i => AtLeast(
+            [.. Enumerable.Range(0, places).Select(j => i == j || (i * i + j * j + i * j) % 19 < 3 ? 1.0 : 0)], 1));
+
+        // the expected values come from HiGHS
+        Assert.Equal(
+            expected, LinearProgram.Minimize(costs, [.. covered], lower: new double[places]).Value, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1e-9, 1e9)]
+    [InlineData(1e9, 1e-9)]
+    [InlineData(1e-100, 1e100)]
+    [InlineData(1e100, 1e100)]
+    public void Maximize_WhenTheUnitsChange_FindsTheSamePlan(double unitOfX, double unitOfHours)
+    {
+        // the factory, with x counted in another unit, and the hours of the third machine too
+        var factory = LinearProgram.Maximize(
+            [3 * unitOfX, 5],
+            [
+                AtMost([unitOfX, 0], 4),
+                AtMost([0, 2], 12),
+                AtMost([3 * unitOfX * unitOfHours, 2 * unitOfHours], 18 * unitOfHours)
+            ],
+            lower: [0, 0]);
+
+        Assert.Equal(36, factory.Value, 1e-12);
+        Assert.Equal(2, factory.Position[0] * unitOfX, 1e-12);
+        Assert.Equal(6, factory.Position[1], 1e-12);
+        Assert.Equal(1, factory.ShadowPrices[2] * unitOfHours, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1e9)]
+    [InlineData(1e12)]
+    [InlineData(1e300)]
+    public void Maximize_WhenNoLimitIsWrittenAsALargeNumber_FindsTheSamePlan(double large)
+    {
+        var factory = LinearProgram.Maximize(
+            [3, 5],
+            [Between([1, 0], -large, 4), AtMost([0, 2], 12), Between([3, 2], -large, 18)],
+            lower: [-large, -large],
+            upper: [large, large]);
+
+        Assert.Equal([2, 6], factory.Position.AsSpan().ToArray(), new Within(1e-12));
+    }
+
+    [Theory]
+    [InlineData(1e12)]
+    [InlineData(1e15)]
+    [InlineData(1e30)]
+    public void Minimize_WhenManyPlansCostTheSame_DoesNotEndOnALimitThatMeansNone(double large)
+    {
+        // every point of the line x + 2y = 3.3 is as cheap. Beside 1e30, the 3.3 is lost
+        var result = LinearProgram.Minimize(
+            [1, 2], [AtLeast([1, 2], 3.3)], lower: [-large, -large], upper: [large, large]);
+
+        Assert.Equal(3.3, result.Value, 1e-12);
+    }
+
+    [Fact]
+    public void Minimize_WhenRoundingMakesAProgramLookImpossible_DoesNotSayThatItIs()
+    {
+        // 10.916 by exact fractions
+        var error = Assert.Throws<CalculationException>(() => LinearProgram.Minimize(
+            [18, 16, 12],
+            [
+                Exactly([0, -6e-5, 0], -1.2e-7),
+                Exactly([-0.09, 8e-6, 0], -0.053999984),
+                AtMost([-1e-6, 1, 0], 0.0019994),
+                AtMost([8_000_000, 0.0003, 900_000], 4_806_300.0000006),
+                Exactly([0.02, 0.0002, -0.006], 0.0119584)
+            ],
+            lower: [0, 0, 0],
+            upper: [10_000, 10_000, 10_000]));
+
+        Assert.StartsWith("No answer was found", error.Message);
+    }
+
+    [Fact]
+    public void Minimize_WhenRoundingPassesALimit_EndsOnIt()
+    {
+        // a mixture of three, with at most 1/3 of the first and of the second. So it has 1/3 of each
+        // rounding took one of them to 0.33333333333333337
+        const double third = 1 / 3.0;
+        var mix = LinearProgram.Minimize(
+            [4.73, 4.69, 6.37],
+            [Exactly([1, 1, 1], 1), AtLeast([0.066, 0.73, 0.481], 0.4256666666666667)],
+            lower: [0, 0, 0],
+            upper: [third, third, Infinity]);
+
+        Assert.Equal([third, third, third], mix.Position.AsSpan().ToArray(), new Within(1e-15));
+        Assert.True(mix.Position[0] <= third);
+        Assert.True(mix.Position[1] <= third);
+    }
+
+    [Fact]
+    public void Minimize_WhenEveryBalanceOfANetworkIsWritten_FindsTheCheapestFlow()
+    {
+        // seven pipes between six places, and what each place sends out or takes in. The last row follows from the rest
+        // pipes 0, 3 and 4 have to carry it all: 3 takes 3.02, 4 takes 8.58, and 0 the other 3.81
+        // pipe 1 ends at 4.4e-16, and by itself in the last row that must not count as a broken balance
+        var network = LinearProgram.Minimize(
+            [2.54, 5.06, 9.44, 9.78, 5.54, 6.06, 6.14],
+            [
+                Exactly([1, 1, 0, 0, 0, 0, -1], 3.81),
+                Exactly([0, 0, 1, -1, 0, -1, 0], -3.02),
+                Exactly([-1, 0, 0, 1, 1, 0, 0], 7.79),
+                Exactly([0, 0, -1, 0, 0, 0, 0], 0),
+                Exactly([0, 0, 0, 0, -1, 1, 0], -8.58),
+                Exactly([0, -1, 0, 0, 0, 0, 1], 0)
+            ],
+            lower: new double[7]);
+
+        Assert.Equal([3.81, 0, 0, 3.02, 8.58, 0, 0], network.Position.AsSpan().ToArray(), new Within(1e-14));
+    }
+
+    [Fact]
+    public void Minimize_WhenOneRuleIsWrittenInKilogramsAndInPounds_KeepsBoth()
+    {
+        // 50.44 kg is 111.201165 lb, so the two rows are the same to 8 digits, and the cost is right to about 5
+        // exact fractions give 90.61692. A table with the rounding of every step gave 41.94, with z below 0
+        double[] kilograms = [0.61, 9.73, 7.98];
+        double[] pounds = [1.3448198, 21.4509781, 17.5928885];
+
+        var mix = LinearProgram.Minimize(
+            [8.19, 7.64, 2.65],
+            [AtMost(kilograms, 50.44), AtLeast(pounds, 111.201165), AtMost([1, 1, 1], 100)],
+            lower: [0, 0, 0]);
+
+        Assert.Equal(90.61692, mix.Value, 1e-3);
+        Assert.All(mix.Position.AsSpan().ToArray(), x => Assert.True(x >= 0));
+        Assert.True(Vector<double>.From(kilograms).Dot(mix.Position) <= 50.44 + 1e-9);
+        Assert.True(Vector<double>.From(pounds).Dot(mix.Position) >= 111.201165 - 1e-9);
+    }
+
+    [Fact]
+    public void Minimize_WhenTwentyWholeRowsDependOnEachOther_FindsTheAnswer()
+    {
+        // each row at most 0, and shares that add up to 1. Rounding once made this look impossible
+        // exact fractions give -265/66
+        double[][] rows =
+        [
+            [1, -2, -1, -1, -2, -6, -4, 5, -3, 2, 5, 5, 1, 2, 2, 6, 7, -5, 4, 6],
+            [-3, -3, 2, -1, -4, -6, 0, 5, -4, -1, 6, 1, 2, -3, 0, 9, -2, -2, -1, 3],
+            [-4, 7, 2, 1, -5, 0, -6, -1, -6, 2, -5, 8, -6, -2, 9, 0, 1, 4, 4, 8],
+            [2, 1, -10, 1, -1, 1, 0, 0, 4, -1, -6, 4, -7, 5, 3, -2, 6, 1, 6, 4],
+            [5, -6, -9, 0, 3, 1, 7, -1, 8, -4, -1, -7, 0, 7, -7, -2, 1, -2, 1, -5],
+            [3, -1, 2, 0, -1, -3, -2, -3, -4, 1, 2, -3, 2, 8, -1, 0, 3, -4, 5, 3],
+            [-1, -3, 6, -2, 1, -5, -3, 7, -3, 3, 10, 3, 7, -6, -1, 7, 2, -5, -4, 0],
+            [2, -2, 10, -8, -2, -6, -12, 6, -10, 2, -2, 14, 4, -2, 6, 0, 6, 0, 4, 4],
+            [-1, 2, -7, 2, 1, 4, 3, 0, 6, -1, -4, 1, -5, -2, 1, -2, 0, 3, -1, -1],
+            [0, 2, 6, 0, 0, -2, -5, 0, -5, 4, 4, 2, 3, 0, 2, 1, 3, -3, 1, 3],
+            [2, -6, 1, -7, -3, -1, 1, 0, -2, -8, -11, 2, -1, 2, -1, -4, -6, 7, 2, -4],
+            [6, -7, 13, -12, -2, -7, -11, 3, -12, -2, -6, 10, 7, 4, 2, -4, 3, 1, 6, 0],
+            [4, 3, -2, 1, 3, 4, -2, -5, 2, 2, -5, 0, -2, 6, 1, -8, 5, 0, 4, 0],
+            [5, -3, 0, -2, 3, -3, -4, 3, 0, 3, 4, 3, 4, 4, -1, 0, 9, -6, 3, 1],
+            [-1, -2, 11, -6, -5, -5, -6, 1, -11, -2, -3, 5, 3, -1, 3, 1, -4, 3, 2, 2],
+            [-4, 3, -1, 3, -3, -5, -4, 6, -3, 5, 9, 6, -1, -4, 5, 10, 6, -5, 1, 9],
+            [-2, 6, 3, 3, 1, 6, 1, -7, 0, 1, -4, -4, -2, -1, 1, -6, -5, 4, -2, -2],
+            [-4, 4, 3, 3, -5, -2, -1, -3, -6, 1, 2, -2, -2, 1, 3, 4, -3, 0, 2, 6],
+            [-3, 2, -6, 0, -3, 1, 0, 3, 2, -2, -6, 7, -7, -4, 5, 1, 0, 5, 1, 3],
+            [-4, 2, -1, 3, -3, -1, 2, 0, -1, 0, 3, -2, -2, -2, 1, 5, -3, 0, -1, 3]
+        ];
+        double[] ones = [.. Enumerable.Repeat(1.0, 20)];
+
+        var result = LinearProgram.Minimize(
+            [-5, 3, -3, 5, 2, -4, 0, 4, -5, 5, -3, -4, 5, -4, -1, -4, 0, -3, 0, 1],
+            [.. rows.Select(row => AtMost(row, 0)), Exactly(ones, 1)],
+            lower: new double[20]);
+
+        Assert.Equal(-265 / 66.0, result.Value, 1e-12);
+    }
+
+    [Fact]
+    public void Maximize_WhenThePlanIsLarge_FindsTheAnswerItWasMadeFrom()
+    {
+        // choose an answer x and prices y first, and make a program that has them. Take
+        //     limits = A * x, plus room to spare where y is 0
+        //     gains  = A^T * y, less something where x is 0
+        // then any other plan z has gains . z <= y . (A * z) <= y . limits = gains . x, so nothing beats x
+        const int inputs = 60;
+        const int machines = 40;
+        var random = new Random(1);
+        var a = Matrix<double>.Create(machines, inputs, (_, _) => random.Next(1, 100));
+        var x = Vector<double>.Create(inputs, j => j < 20 ? random.Next(1, 50) : 0);
+        var y = Vector<double>.Create(machines, i => i < 20 ? random.Next(1, 50) : 0);
+        var limits = a * x;
+        var gains = a.Transpose() * y;
+
+        var result = LinearProgram.Maximize(
+            [.. Enumerable.Range(0, inputs).Select(j => gains[j] - (x[j] > 0 ? 0 : random.Next(1, 500)))],
+            [.. Enumerable.Range(0, machines)
+                .Select(i => AtMost(a.Row(i), limits[i] + (y[i] > 0 ? 0 : random.Next(1, 500))))],
+            lower: new double[inputs]);
+
+        Assert.Equal(gains.Dot(x), result.Value, 1e-8);
+        Assert.Equal(x.AsSpan().ToArray(), result.Position.AsSpan().ToArray(), new Within(1e-9));
+        Assert.Equal(y.AsSpan().ToArray(), result.ShadowPrices.AsSpan().ToArray(), new Within(1e-9));
+    }
+
+    [Fact]
+    public void Minimize_WhenSixtyRowsDependOnEachOther_FindsAnAnswerThatKeepsThem()
+    {
+        // every row is a mixture of 20, and each of the 20 is 0 for equal shares of all the inputs
+        // so equal shares are one plan, and the best is not dearer
+        const int n = 60;
+        var random = new Random(1);
+        var mixtures = Matrix<double>.Create(n, 20, (_, _) => random.Next(-2, 3));
+        var basis = Matrix<double>.Create(20, n, (_, _) => random.Next(-2, 3));
+        for (var i = 0; i < 20; i++)
+        {
+            basis[i, n - 1] -= basis.Row(i).ToArray().Sum();
+        }
+
+        var rows = mixtures * basis;
+        double[] costs = [.. Enumerable.Range(0, n).Select(_ => (double)random.Next(-5, 6))];
+        double[] ones = [.. Enumerable.Repeat(1.0, n)];
+
+        var result = LinearProgram.Minimize(
+            costs, [.. Enumerable.Range(0, n).Select(i => AtMost(rows.Row(i), 0)), Exactly(ones, 1)], new double[n]);
+
+        Assert.True(result.Value <= costs.Average());
+        Assert.All((rows * result.Position).AsSpan().ToArray(), sum => Assert.True(sum <= 1e-12));
+        Assert.Equal(1, Vector<double>.From(ones).Dot(result.Position), 1e-12);
+    }
+
+    [Fact]
+    public void Minimize_WhenASumIsBesideItsLimitByRounding_DoesNotGoRoundInACircle()
+    {
+        // stations again, at random. Two of the 80 places have one, and four can have none
+        // writing the table again is not enough here, because the sums of the new one are rounded too
+        var random = new Random(90667);
+        LinearConstraint[] covered =
+        [
+            .. Enumerable.Range(0, 80).Select(i => AtLeast(
+                [.. Enumerable.Range(0, 80).Select(j => i == j || random.Next(5) == 0 ? 1.0 : 0)], 1))
+        ];
+        double[] ones = [.. covered.Select(_ => 1.0)];
+        var (lower, upper) = (new double[80], ones.ToArray());
+        foreach (var place in (int[])[24, 62]) lower[place] = 1;
+        foreach (var place in (int[])[43, 46, 49, 56]) upper[place] = 0;
+
+        // the expected value comes from HiGHS
+        Assert.Equal(6.1769911424505, LinearProgram.Minimize(ones, covered, lower, upper).Value, 1e-10);
+    }
+
+    [Fact]
+    public void Minimize_WhenOneRowHasTinyAndHugeFactors_ThrowsRatherThanBreakALimit()
+    {
+        // -4089.964 by exact fractions. The table loses it, and its position breaks the second row by 1e-6
+        var error = Assert.Throws<CalculationException>(() => LinearProgram.Minimize(
+            [9, -1, -1],
+            [
+                AtMost([-9000, 10, -7e-6], 863.972),
+                Exactly([0, -800_000, -0.0005], -72_000_002),
+                AtMost([2e-6, 0, -80], -319_999.999999992),
+                AtLeast([0, 0, -5e-6], -0.02)
+            ],
+            lower: [0, 0, 0],
+            upper: [10_000, 10_000, 10_000]));
+
+        Assert.StartsWith("No answer was found", error.Message);
+    }
+
+    /// <summary>Equal if the difference is at most the tolerance.</summary>
+    private sealed class Within(double tolerance) : IEqualityComparer<double>
+    {
+        public bool Equals(double a, double b) => Math.Abs(a - b) <= tolerance;
+
+        public int GetHashCode(double value) => 0;
+    }
+}

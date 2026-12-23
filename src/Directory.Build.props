@@ -1,0 +1,49 @@
+<Project>
+
+  <Import Project="../Directory.Build.props" />
+
+  <!-- Every library here ships as a package, and all of them share one version. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>Adam Buckley</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReleaseNotes>https://github.com/covary-dotnet/Covary/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <RepositoryUrl>https://github.com/covary-dotnet/Covary</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/covary-dotnet/Covary</PackageProjectUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- Without this, a package made on somebody's own computer has the path of their folders inside it. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!--
+    CS1591 asks for a comment on every public member. We only write one when it adds something.
+    1701 and 1702 are the defaults, which are lost once this is set.
+  -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>1701;1702;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    Libraries must run in a browser. Code that cannot be trimmed fails the build, and so do calls that .NET marks as
+    unsupported there. Some blocking calls, such as Task.Wait, are not marked, so this does not catch them.
+  -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <!-- drawn from site/src/Covary.Site/assets/favicon.svg -->
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

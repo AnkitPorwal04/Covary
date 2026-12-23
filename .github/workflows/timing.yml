@@ -1,0 +1,27 @@
+# Times benchmarks against main. The name of the branch says which: git push origin HEAD:refs/heads/time/Matrix+Fourier
+# Only somebody who may push here can start it, and never a pull request
+name: Timing
+
+on:
+  push:
+    branches: ['time/*']
+
+permissions:
+  contents: read
+
+jobs:
+  time:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - shell: bash # which fails if any part of a pipe does
+        run: |
+          names=${GITHUB_REF_NAME#time/}
+          dotnet run benchmarks/Compare.cs -- ${names//+/ } | tee -a "$GITHUB_STEP_SUMMARY"

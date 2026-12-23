@@ -1,0 +1,10 @@
+@* An entry of a LinkGrid. *@
+<li><PlainLink Address="@Address" Class="block py-1.5">@ChildContent</PlainLink></li>
+
+@code {
+    [Parameter, EditorRequired]
+    public required string Address { get; set; }
+
+    [Parameter, EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+}

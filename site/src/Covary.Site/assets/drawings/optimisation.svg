@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="drawing" aria-hidden="true" viewBox="0 0 320 200" stroke-linecap="round" stroke-linejoin="round">
+  <title>A path zigzags down a valley to its lowest point</title>
+  <g fill="var(--color-apricot)" fill-opacity="0.28" stroke="var(--color-line)" stroke-width="1.5">
+    <ellipse cx="176" cy="104" rx="141" ry="70.5"/>
+    <ellipse cx="176" cy="104" rx="114" ry="57"/>
+    <ellipse cx="176" cy="104" rx="85" ry="42.5"/>
+    <ellipse cx="176" cy="104" rx="57" ry="28.5"/>
+    <ellipse cx="176" cy="104" rx="28" ry="14"/>
+  </g>
+  <path d="M50.2 58.1L103 135.2L133.7 82.8L151.4 118.4L161.8 94.2L167.7 110.7L171.2 99.5L173.2 107.1L174.4 101.9L175.1 105.4L175.5 103L175.7 104.7L175.8 103.5L175.9 104.3L175.9 103.8L176 104.1L176 103.9" fill="none" stroke="var(--color-blue)" stroke-width="3"/>
+  <g fill="var(--color-blue)">
+    <circle cx="50.2" cy="58.1" r="8"/>
+    <circle cx="103" cy="135.2" r="5"/>
+    <circle cx="133.7" cy="82.8" r="5"/>
+    <circle cx="151.4" cy="118.4" r="5"/>
+    <circle cx="161.8" cy="94.2" r="5"/>
+    <circle cx="167.7" cy="110.7" r="5"/>
+    <circle cx="171.2" cy="99.5" r="5"/>
+  </g>
+</svg>

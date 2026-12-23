@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!-- JSExport writes unsafe code. Without InvariantGlobalization, a browser would load the data of every culture. -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <CompressionEnabled>false</CompressionEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Covary.Lessons/Covary.Lessons.csproj" />
+  </ItemGroup>
+
+</Project>

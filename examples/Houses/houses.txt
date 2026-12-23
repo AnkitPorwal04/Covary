@@ -1,0 +1,7 @@
+Left out 4 of 32 sales, which have no area or no price
+The rest are from 2025-01-07 to 2025-12-23
+Pounds for each square foot, and for each district compared with Headingley:
+area                    168, 95% interval 153 to 184
+district = Morley   -62,009, 95% interval -78,542 to -45,476
+district = Roundhay  60,761, 95% interval 44,531 to 76,992
+1,200 square feet in Roundhay: 315,709 pounds, 95% interval 279,952 to 351,465

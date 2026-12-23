@@ -1,0 +1,21 @@
+@* The way back up, from the page in the menu to the one above this. *@
+<nav class="mb-3 text-small" aria-label="Breadcrumb">
+    <ol class="flex flex-wrap gap-x-2">
+        @foreach (var (name, address) in Steps)
+        {
+            <li>
+                @if (address != Steps[0].Address)
+                {
+                    <span class="mr-2" aria-hidden="true">/</span>
+                }
+                <PlainLink Address="@address">@name</PlainLink>
+            </li>
+        }
+    </ol>
+</nav>
+
+@code {
+    /// <summary>The pages above this one, from the top.</summary>
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<(string Name, string Address)> Steps { get; set; }
+}

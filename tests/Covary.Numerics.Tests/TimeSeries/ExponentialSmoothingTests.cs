@@ -1,0 +1,296 @@
+using Covary.Numerics.Distributions;
+using Covary.Numerics.LinearAlgebra;
+using Covary.Numerics.Regression;
+using Covary.Numerics.Statistics;
+using Covary.Numerics.TimeSeries;
+
+namespace Covary.Numerics.Tests.TimeSeries;
+
+public class ExponentialSmoothingTests
+{
+    // quarterly visitor nights in Australia, 2005 to 2015, in millions, from Hyndman and Athanasopoulos,
+    // Forecasting: Principles and Practice, 2nd edition, section 7.3, with the digits that statsmodels lists
+    private static readonly double[] Visitors =
+    [
+        42.20566386, 24.64917133, 32.66733514, 37.25735401, 45.24246027, 29.35048127, 36.34420728, 41.78208136,
+        49.27659843, 31.27540139, 37.85062549, 38.83704413, 51.23690034, 31.83855162, 41.32342126, 42.79900337,
+        55.70835836, 33.40714492, 42.31663797, 45.15712257, 59.57607996, 34.83733016, 44.84168072, 46.97124960,
+        60.01903094, 38.37117851, 46.97586413, 50.73379646, 61.64687319, 39.29956937, 52.67120908, 54.33231689,
+        66.83435838, 40.87118847, 51.82853579, 57.49190993, 65.25146985, 43.06120822, 54.76075713, 59.83447494,
+        73.25702747, 47.69662373, 61.09776802, 66.05576122
+    ];
+
+    // the yearly flow of the Nile at Aswan, 1871 to 1970, from Durbin and Koopman,
+    // Time Series Analysis by State Space Methods
+    private static readonly double[] Nile =
+    [
+        1120, 1160, 963, 1210, 1160, 1160, 813, 1230, 1370, 1140, 995, 935, 1110, 994, 1020, 960, 1180, 799,
+        958, 1140, 1100, 1210, 1150, 1250, 1260, 1220, 1030, 1100, 774, 840, 874, 694, 940, 833, 701, 916,
+        692, 1020, 1050, 969, 831, 726, 456, 824, 702, 1120, 1100, 832, 764, 821, 768, 845, 864, 862, 698,
+        845, 744, 796, 1040, 759, 781, 865, 845, 944, 984, 897, 822, 1010, 771, 676, 649, 846, 812, 742, 801,
+        1040, 860, 874, 848, 890, 744, 749, 838, 1050, 918, 986, 797, 923, 975, 815, 1020, 906, 901, 1170,
+        912, 746, 919, 718, 714, 740
+    ];
+
+    [Fact]
+    public void Fit_WhenValuesOnlyScatter_ForecastsTheMeanAsByHand()
+    {
+        // nothing is learned from these, as each miss is followed by one on the other side: the forecast is the mean, 5
+        // the six squares add up to 6. Less one for the mean and one for the weight of the level, that is 6 / 4 = 1.5
+        // a new value has that variance, and the mean of 6 has a sixth of it, also for each value of a sum
+        var fit = ExponentialSmoothing.Fit([4, 6, 4, 6, 4, 6]);
+        const double t = 2.776445105; // Student's t with 4 degrees of freedom, 97.5%, from a table
+
+        Assert.Equal(5, fit.Predict(1), 1e-9);
+        Assert.Equal(0, fit.Trend);
+        AssertInterval(5, t * Math.Sqrt(1.5 * (1 + 1 / 6.0)), fit.PredictionIntervalAt(1, 0.95));
+        AssertInterval(5, t * Math.Sqrt(1.5 * (1 + 1 / 6.0)), fit.PredictionIntervalAt(9, 0.95));
+        AssertInterval(15, t * Math.Sqrt(1.5 * (3 + 9 / 6.0)), fit.PredictionIntervalForSum(3, 0.95));
+    }
+
+    [Fact]
+    public void Predict_WhenGivenVisitorNights_AgreesWithTheBook()
+    {
+        // table 7.4 of the book, for 2016 and 2017. Its weights come from plain maximum likelihood, so ours differ a
+        // little, and the range of a year ahead is about 7 each way
+        double[] book = [76.10, 51.60, 63.97, 68.37, 78.90, 54.41, 66.77, 71.18];
+
+        var fit = ExponentialSmoothing.Fit(Visitors, period: 4);
+
+        Assert.All(book, (expected, i) => Assert.Equal(expected, fit.Predict(i + 1), 0.2));
+        Assert.Equal(0.70, fit.Trend, 0.01);
+        Assert.Equal(1.763, Math.Sqrt(fit.Residuals.SquaredNorm / 44), 0.005);
+    }
+
+    [Fact]
+    public void Predict_WhenThereIsNoSeason_AgreesWithTheBook()
+    {
+        // oil from Saudi Arabia, 1996 to 2013, in millions of tonnes, from section 7.1 of the same book
+        double[] oil =
+        [
+            445.36, 453.20, 454.41, 422.38, 456.04, 440.39, 425.19, 486.21, 500.43, 521.28, 508.95, 488.89, 509.87,
+            456.72, 473.82, 525.95, 549.83, 542.34
+        ];
+
+        var fit = ExponentialSmoothing.Fit(oil);
+
+        Assert.Equal(542.68, fit.Predict(1), 0.1);
+        Assert.Equal(fit.Predict(1), fit.Predict(5));
+        Assert.Equal(28.12, Math.Sqrt(fit.Residuals.SquaredNorm / 18), 0.05);
+    }
+
+    [Fact]
+    public void PredictionInterval_WhenTheNileDrifts_AgreesWithAKalmanFilter()
+    {
+        // the same model as a state: a level that moves by a random step, and a reading of it with an error. The book
+        // has variances of 1469.1 and 15099. The filter takes those as known, so its range is a little narrower
+        const double step = 1469.1, error = 15099;
+        var one = Matrix<double>.Identity(1);
+        var filter = new KalmanFilter([1000], one * 1e7);
+        foreach (var flow in Nile)
+        {
+            filter.Update([flow], one, one * error);
+            filter.Predict(one, one * step);
+        }
+
+        var fit = ExponentialSmoothing.Fit(Nile);
+
+        Assert.Equal(filter.Mean[0], fit.Predict(1), 0.1);
+        Assert.Equal(1, HalfOf(fit, 1) / (1.96 * Math.Sqrt(filter.Covariance[0, 0] + error)), 0.03);
+
+        // in a sum of 10, the level of today counts 10 times, and the random step before value i counts 11 - i times
+        var steps = Enumerable.Range(1, 9).Sum(i => i * i);
+        var variance = 100 * filter.Covariance[0, 0] + steps * step + 10 * error;
+        var sum = fit.PredictionIntervalForSum(10, 0.95);
+        Assert.Equal(1, (sum.Upper - sum.Lower) / 2 / (1.96 * Math.Sqrt(variance)), 0.03);
+
+        static double HalfOf(ExponentialSmoothing fit, int at) =>
+            (fit.PredictionIntervalAt(at, 0.95).Upper - fit.PredictionIntervalAt(at, 0.95).Lower) / 2;
+    }
+
+    [Fact]
+    public void Fit_WhenNothingDrifts_IsARegressionWithSeasons()
+    {
+        // each value misses to the other side of the one before, and of the same quarter a year before. So nothing is
+        // learned on the way, and each quarter has its own mean
+        double[] quarters = [20, 5, 11, 14];
+        var values = Enumerable.Range(0, 20).Select(i => quarters[i % 4] + ((i + i / 4) % 2 == 0 ? 1.0 : -1)).ToArray();
+        double[] Row(int i) => [.. Enumerable.Range(1, 3).Select(quarter => i % 4 == quarter ? 1.0 : 0)];
+        var means = LinearRegression.Fit(Matrix<double>.From([.. Enumerable.Range(0, 20).Select(Row)]), values);
+
+        var fit = ExponentialSmoothing.Fit(values, period: 4);
+
+        Assert.Equal(0, fit.Trend);
+
+        // two weights were fitted too, so 2 fewer degrees of freedom are left
+        var degrees = means.DegreesOfFreedom;
+        var wider = Math.Sqrt(degrees / (degrees - 2.0))
+                    * new StudentT(degrees - 2).Quantile(0.975) / new StudentT(degrees).Quantile(0.975);
+        foreach (var step in new[] { 1, 3, 30 })
+        {
+            var expected = means.PredictionIntervalAt(Row(19 + step), 0.95);
+            var half = wider * (expected.Upper - expected.Lower) / 2;
+            AssertInterval(means.Predict(Row(19 + step)), half, fit.PredictionIntervalAt(step, 0.95));
+        }
+    }
+
+    [Fact]
+    public void Trend_WhenSalesGrow_IsAboutTheirGrowth()
+    {
+        var random = new Random(1);
+        double[] Sales(double growth) => [.. Enumerable.Range(0, 60)
+            .Select(i => 100 + growth * i + 8 * Math.Sin(i * Math.PI / 6) + random.NextDouble())];
+
+        Assert.Equal(0.5, ExponentialSmoothing.Fit(Sales(growth: 0.5), period: 12).Trend, 0.05);
+        Assert.Equal(0, ExponentialSmoothing.Fit(Sales(growth: 0), period: 12).Trend);
+    }
+
+    [Fact]
+    public void Trend_WhenAShortSeriesRisesUnevenly_CountsWhatItCosts()
+    {
+        // AICc is 33.63 without a trend and 39.34 with one, by a separate program with dense matrices. A trend fits
+        // these closer, and wins if the price leaves out the unknown start
+        Assert.Equal(0, ExponentialSmoothing.Fit([11, 11, 15, 18, 18, 18, 18, 23, 18, 23, 20, 22]).Trend);
+    }
+
+    [Fact]
+    public void Trend_WhenThereAreFewerThanEightYears_IsAlwaysZero()
+    {
+        double[] years = [100, 111, 119, 130, 141, 149, 160, 170];
+
+        Assert.Equal(0, ExponentialSmoothing.Fit(years[..7]).Trend);
+        Assert.Equal(10, ExponentialSmoothing.Fit(years).Trend, 0.5);
+    }
+
+    [Fact]
+    public void PredictionIntervalAt_WhenThereAreOnlyThreeYears_HoldsAsOftenAsItSays()
+    {
+        // the usual formula, which takes the start as known, held about 83% for this model
+        var random = new Random(1);
+        var noise = Normal.FromStandardDeviation(0, 1);
+        var held = 0;
+        for (var trial = 0; trial < 60; trial++)
+        {
+            var values = Drifting(noise.Sample(random, 48));
+            var fit = ExponentialSmoothing.Fit(values[..36], period: 12);
+
+            held += Enumerable.Range(1, 12).Count(step =>
+            {
+                var interval = fit.PredictionIntervalAt(step, 0.95);
+                return values[35 + step] >= interval.Lower && values[35 + step] <= interval.Upper;
+            });
+        }
+
+        Assert.InRange(held / 720.0, 0.90, 0.98);
+
+        // the model itself: 0.3 of each error stays in the level, and 0.2 * 0.7 of it in the season
+        static double[] Drifting(double[] errors)
+        {
+            var level = 100.0;
+            var season = Enumerable.Range(0, 12).Select(month => 10 * Math.Sin(month * Math.PI / 6)).ToArray();
+            return [.. errors.Select((error, i) =>
+            {
+                var value = level + season[i % 12] + error;
+                level += 0.3 * error;
+                season[i % 12] += 0.14 * error;
+                return value;
+            })];
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-100, 0)]
+    [InlineData(1e100, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(1, 1e6)]
+    public void Fit_WhenTheUnitsChange_GivesTheSameForecast(double scale, double shift)
+    {
+        var plain = ExponentialSmoothing.Fit(Visitors, period: 4);
+        var other = ExponentialSmoothing.Fit([.. Visitors.Select(value => value * scale + shift)], period: 4);
+
+        var expected = plain.PredictionIntervalAt(5, 0.9);
+        var actual = other.PredictionIntervalAt(5, 0.9);
+
+        Assert.Equal(plain.Predict(5), (other.Predict(5) - shift) / scale, 1e-3);
+        Assert.Equal(expected.Upper - expected.Lower, (actual.Upper - actual.Lower) / Math.Abs(scale), 1e-3);
+    }
+
+    [Fact]
+    public void PredictionIntervalAt_WhenTheCallerChangesTheVectors_StaysTheSame()
+    {
+        var values = Visitors.ToArray();
+        var fit = ExponentialSmoothing.Fit(values, period: 4);
+        var before = fit.PredictionIntervalAt(3, 0.95);
+
+        values[0] = 1000;
+        fit.Residuals[0] = 1000;
+
+        Assert.Equal(before, fit.PredictionIntervalAt(3, 0.95));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0.1, 0)]
+    [InlineData(0.1, 0.3)]
+    public void Fit_WhenThereAreNoErrors_Refuses(double level, double slope)
+    {
+        var values = Enumerable.Range(0, 36).Select(i => level + slope * i + slope * (i % 12)).ToArray();
+
+        var error = Assert.Throws<CalculationException>(() => ExponentialSmoothing.Fit(values, period: 12));
+
+        Assert.Contains("no errors to learn from", error.Message);
+        Assert.Throws<CalculationException>(() => ExponentialSmoothing.Fit([5, 5, 5, 5, 5]));
+    }
+
+    [Fact]
+    public void Fit_WhenAMonthIsMissing_SaysWhichAndWhatToDo()
+    {
+        var values = Enumerable.Range(0, 36).Select(i => i == 17 ? double.NaN : i % 7).ToArray();
+
+        var error = Assert.Throws<ArgumentException>("values", () => ExponentialSmoothing.Fit(values, period: 12));
+
+        Assert.StartsWith("values[17] is NaN, but must be finite. Put an estimate in its place", error.Message);
+        Assert.Contains("the mean of the values 12 before and after it", error.Message);
+    }
+
+    [Fact]
+    public void Members_WhenArgumentsAreNotUsable_NameThem()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("period", () => ExponentialSmoothing.Fit(Visitors, period: 1));
+        var days = Assert.Throws<ArgumentOutOfRangeException>(
+            "period", () => ExponentialSmoothing.Fit(new double[800], period: 365));
+        Assert.Contains("use 7 for the week", days.Message);
+        Assert.Contains("At least 5 values", Assert.Throws<ArgumentException>(
+            "values", () => ExponentialSmoothing.Fit([1, 2, 4, 3])).Message);
+        Assert.Contains("At least 24 values", Assert.Throws<ArgumentException>(
+            "values", () => ExponentialSmoothing.Fit(Visitors.AsSpan(0, 23), period: 12)).Message);
+
+        var fit = ExponentialSmoothing.Fit(Visitors, period: 4);
+        Assert.Throws<ArgumentOutOfRangeException>("step", () => fit.Predict(0));
+        Assert.Throws<ArgumentOutOfRangeException>("step", () => fit.PredictionIntervalAt(0, 0.95));
+        Assert.Throws<ArgumentOutOfRangeException>("steps", () => fit.PredictionIntervalForSum(0, 0.95));
+        Assert.Throws<ArgumentOutOfRangeException>("probability", () => fit.PredictionIntervalAt(1, 95));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(12)]
+    public void Fit_WhenThereAreOnlyTwoPeriods_StillGivesARange(int period)
+    {
+        var random = new Random(period);
+        var values = Enumerable.Range(0, Math.Max(2 * period, 5))
+            .Select(i => i % period + random.NextDouble()).ToArray();
+
+        var interval = ExponentialSmoothing.Fit(values, period).PredictionIntervalAt(1, 0.95);
+
+        Assert.InRange(interval.Upper - interval.Lower, 0.1, 1000);
+    }
+
+    private static void AssertInterval(double center, double half, PredictionInterval actual)
+    {
+        Assert.Equal(center - half, actual.Lower, 1e-6);
+        Assert.Equal(center + half, actual.Upper, 1e-6);
+    }
+}

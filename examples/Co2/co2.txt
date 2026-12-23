@@ -1,0 +1,12 @@
+co2.csv holds the mean carbon dioxide of each year at Mauna Loa, Hawaii, in parts per million of dry air. The column
+unc is the uncertainty of each mean. From December 2022 to 4 July 2023 the measurements are from Maunakea nearby, because
+Mauna Loa erupted.
+
+Source: Dr. Xin Lan, NOAA/GML (gml.noaa.gov/ccgg/trends/) and Dr. Ralph Keeling, Scripps Institution of Oceanography
+at UC San Diego (scrippsco2.ucsd.edu). The numbers are those of
+https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_mlo.csv, created on 16 December 2026, without its comments.
+NOAA may still correct the last years.
+
+Licence: NOAA's data is in the public domain (https://gml.noaa.gov/about/disclaimer.html). The measurements up to April
+1974 are from Scripps (https://scrippsco2.ucsd.edu/data/primary-mauna-loa-co2-record/), under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).

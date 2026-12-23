@@ -1,0 +1,194 @@
+using Covary.Numerics.Calculus;
+using Covary.Numerics.LinearAlgebra;
+
+namespace Covary.Numerics.Sampling;
+
+/// <summary>
+/// The No-U-Turn Sampler, a kind of Hamiltonian Monte Carlo (HMC) that needs no tuning. It draws from a distribution
+/// that is only known as a formula, such as the posterior of a Bayesian model, and follows the gradient of its density.
+/// </summary>
+public static class Nuts
+{
+    // the share of steps to accept. Long steps get further, and short ones can follow a density that bends sharply
+    private const double UsualAcceptance = 0.8;
+    private const double CarefulAcceptance = 0.99;
+
+    /// <summary>
+    /// Runs four chains, and gives their draws. Each draw holds a value for every unknown, in the order of initial.
+    /// </summary>
+    /// <param name="logDensity">
+    /// The log of the density, up to a constant, and its gradient, such as p => Gradient.ByReverseMode(LogDensity, p).
+    /// It is called from this thread, one call at a time.
+    /// </param>
+    /// <param name="initial">A guess for each unknown, inside its limits.</param>
+    /// <param name="initialSpread">
+    /// How far apart the chains start, for each unknown: about as far as the guess may be off. Be generous, because a
+    /// second peak of the density that none of them finds is missing from the answer, and nothing shows it.
+    /// </param>
+    /// <param name="random">
+    /// The same seed gives the same draws on the same machine. Another may round differently, and give others.
+    /// </param>
+    /// <param name="drawsPerChain">
+    /// How many to keep from each of the four chains, after a warm-up of half as many.
+    /// </param>
+    /// <param name="lower">
+    /// The value that each unknown stays above, such as 0 for a standard deviation. Use minus infinity for none.
+    /// </param>
+    /// <param name="upper">The value that each unknown stays below. Use infinity for none.</param>
+    /// <remarks>
+    /// Choose this over Metropolis for more than about 10 unknowns. It suits up to about 200, and none that are whole
+    /// numbers, or that a condition such as p[0] &lt; p[1] cuts off.
+    /// <para>
+    /// Where the density bends too sharply for a step, the step diverges, and the draws can miss that part. So all is
+    /// done once more with shorter steps, which takes longer, and is usual if an unknown comes close to its limit. If a
+    /// step diverges again, Draws refuses to answer.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// // five readings of a thermometer, where neither the temperature nor the size of its errors is known
+    /// Vector&lt;double&gt; readings = [20.4, 19.8, 20.6, 20.0, 20.7];
+    /// Variable LogDensity(VariableVector p)
+    /// {
+    ///     var errors = (readings - p[0]) / p[1];
+    ///     return -errors.Dot(errors) / 2 - 6 * Variable.Log(p[1]);
+    /// }
+    ///
+    /// var draws = Nuts.Sample(
+    ///     p => Gradient.ByReverseMode(LogDensity, p),
+    ///     initial: [20, 1], initialSpread: [1, 1], new Random(1), lower: [double.NegativeInfinity, 0]);
+    /// draws.Mean(p => p[0])   // 20.3
+    /// </code>
+    /// </example>
+    /// <exception cref="CalculationException">
+    /// The gradient does not fit the values, or one of them is not finite, or logDensity throws one of these or an
+    /// ArgumentException. The message names the point.
+    /// </exception>
+    public static Draws Sample(
+        Func<Vector<double>, Evaluation<double>> logDensity,
+        ReadOnlySpan<double> initial,
+        ReadOnlySpan<double> initialSpread,
+        Random random,
+        int drawsPerChain = 4_000,
+        ReadOnlySpan<double> lower = default,
+        ReadOnlySpan<double> upper = default)
+    {
+        ArgumentNullException.ThrowIfNull(logDensity);
+        ArgumentNullException.ThrowIfNull(random);
+        ArgumentOutOfRangeException.ThrowIfLessThan(drawsPerChain, 100);
+        var start = ChainStart.Checked(initial, initialSpread, lower, upper);
+        CheckGradient(logDensity, start, random);
+
+        return TrySample(logDensity, start, random, drawsPerChain, UsualAcceptance, stopIfDiverged: true)
+            ?? TrySample(logDensity, start, random, drawsPerChain, CarefulAcceptance, stopIfDiverged: false)!;
+    }
+
+    /// <summary>The draws, or null if it was stopped.</summary>
+    private static Draws? TrySample(
+        Func<Vector<double>, Evaluation<double>> logDensity,
+        ChainStart start,
+        Random random,
+        int drawsPerChain,
+        double acceptanceGoal,
+        bool stopIfDiverged)
+    {
+        var chains = new Matrix<double>[ChainStart.Chains];
+        var diverged = new bool[ChainStart.Chains][];
+
+        for (var c = 0; c < chains.Length; c++)
+        {
+            var chainRandom = new Random(random.Next());
+            var (y, density, path) = WarmedUp(logDensity, start, chainRandom, drawsPerChain, acceptanceGoal);
+
+            chains[c] = new Matrix<double>(drawsPerChain, y.Length);
+            diverged[c] = new bool[drawsPerChain];
+            for (var i = 0; i < drawsPerChain; i++)
+            {
+                (y, density) = path.Next(y, density);
+                if (path.HasDiverged && stopIfDiverged) return null;
+
+                start.Limits.FromFree(y).AsSpan().CopyTo(chains[c].WritableRow(i));
+                diverged[c][i] = path.HasDiverged;
+            }
+        }
+
+        return new Draws(chains, diverged);
+    }
+
+    /// <summary>
+    /// Where a chain is after its warm-up, without limits, and the path that makes all its draws from there.
+    /// </summary>
+    private static (Vector<double> Y, Evaluation<double> Density, HamiltonianPath Path) WarmedUp(
+        Func<Vector<double>, Evaluation<double>> logDensity,
+        ChainStart start,
+        Random random,
+        int drawsPerChain,
+        double acceptanceGoal)
+    {
+        Evaluation<double> DensityAt(Vector<double> position) => start.Limits.EvaluateAt(logDensity, position);
+
+        // the first steps are wild, and may go where logDensity fails. Until the warm-up ends, that is a density of 0
+        Evaluation<double> DensityOrZeroAt(Vector<double> position)
+        {
+            try
+            {
+                return DensityAt(position);
+            }
+            catch (CalculationException)
+            {
+                return new Evaluation<double>(double.NegativeInfinity, new Vector<double>(position.Length));
+            }
+        }
+
+        var y = start.DrawPosition(p => logDensity(p).Value, random);
+        var density = DensityAt(y);
+
+        // for n independent normals, the best size falls with the fourth root of n (Neal, 2011)
+        // the draws of a chain hardly resemble each other, so each counts as one
+        var steps = WarmUp.StepsFor(drawsPerChain);
+        var warmUp = new WarmUp(
+            start.FirstSteps(y), steps, acceptanceGoal, usualSize: Math.Pow(y.Length, -0.25), stepsForOneDraw: 1);
+
+        for (var i = 0; i < steps; i++)
+        {
+            var path = new HamiltonianPath(DensityOrZeroAt, warmUp.Shape, warmUp.StepSize, random);
+            (y, density) = path.Next(y, density);
+            warmUp.Learn(y, path.Acceptance);
+        }
+
+        return (y, density, new HamiltonianPath(DensityAt, warmUp.Shape, warmUp.StepSize, random));
+    }
+
+    /// <summary>
+    /// Compares the gradient with the values on both sides of one point. A wrong one still gives the right draws, but
+    /// so slowly that the program seems to hang.
+    /// </summary>
+    private static void CheckGradient(
+        Func<Vector<double>, Evaluation<double>> logDensity, ChainStart start, Random random)
+    {
+        var limits = start.Limits;
+        var y = start.DrawPosition(p => logDensity(p).Value, random);
+        limits.EvaluateAt(logDensity, y); // throws if the gradient is not finite, or has the wrong length
+
+        var (value, gradient) = logDensity(limits.FromFree(y));
+        var firstSteps = start.FirstSteps(y);
+        for (var i = 0; i < y.Length; i++)
+        {
+            // move y and not x, which could pass a limit
+            var distance = Math.Max(1e-5 * firstSteps[i], 1e-7 * Math.Abs(y[i]));
+            var (above, below) = (y[..], y[..]);
+            above[i] += distance;
+            below[i] -= distance;
+            var (xAbove, xBelow) = (limits.FromFree(above), limits.FromFree(below));
+            var change = xAbove[i] - xBelow[i];
+            var estimate = (logDensity(xAbove).Value - logDensity(xBelow).Value) / change;
+
+            // 1% is far more than such an estimate is off, unless rounding hides the change of the value
+            var allowed = 0.01 * Math.Max(Math.Abs(estimate), Math.Abs(gradient[i])) + 1e-13 * Math.Abs(value / change);
+            if (Math.Abs(estimate - gradient[i]) > allowed)
+                throw new CalculationException(
+                    $"The gradient by p[{i}] is {gradient[i]:G4} at p = {limits.FromFree(y)}, but the values nearby " +
+                    $"say {estimate:G4}. Check the gradient, or let Gradient.ByReverseMode work it out");
+        }
+    }
+}

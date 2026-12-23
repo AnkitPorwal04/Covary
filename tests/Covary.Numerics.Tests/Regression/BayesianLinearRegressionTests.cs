@@ -1,0 +1,250 @@
+using Covary.Numerics.Distributions;
+using Covary.Numerics.LinearAlgebra;
+using Covary.Numerics.Regression;
+using static Covary.Numerics.Tests.LinearAlgebra.MatrixAssertions;
+
+namespace Covary.Numerics.Tests.Regression;
+
+public class BayesianLinearRegressionTests
+{
+    private static readonly double[] Hours = [1, 2, 3, 4, 5];
+    private static readonly double[] Marks = [52, 55, 61, 64, 68];
+    private static readonly Normal StandardNormal = Normal.FromVariance(0, 1);
+
+    [Fact]
+    public void Answers_WhenThePriorSaysTwoMarksAnHour_AgreeWithAnIntegralOverTheSlope()
+    {
+        // expected values from mpmath, with 30 digits, by the other order of the two integrals: that over the noise on
+        // paper, which leaves (sum of squares around a line with slope b)^(-4 / 2), and then a sum over b
+        var fit = BayesianLinearRegression.Fit(Hours, Marks, slope: Normal.FromStandardDeviation(2, 1));
+        var slope = fit.Slope(0);
+
+        // least squares says 4.1, and the prior pulls it down
+        Assert.Equal(3.8093070363565, slope.Mean, 1e-11);
+        Assert.Equal(0.481164929423507, slope.StandardDeviation, 1e-11);
+        Assert.Equal(2.51627452211734, slope.Quantile(0.025), 1e-11);
+        Assert.Equal(4.46764586536987, slope.Quantile(0.975), 1e-11);
+        Assert.Equal(0.937588142351756, slope.ProbabilityAbove(3), 1e-11);
+        Assert.Equal(-8.37307784571051, fit.LogEvidence, 1e-11);
+
+        // sizes of the noise that are 1e13 times less likely than the best are left out, and these two miss them most
+        Assert.Equal(1.24486037194719, fit.NoiseStandardDeviation, 1e-8);
+        Assert.Equal(5.11980973427798, fit.PredictObservation(6).Variance, 1e-4);
+
+        Assert.Equal(71.4279211090695, fit.Predict(6).Mean, 1e-10);
+        Assert.Equal(0.131077820742206, fit.Predict(6).CumulativeProbability(70), 1e-11);
+        Assert.Equal(0.168035608382771, fit.PredictObservation(6).CumulativeProbability(70), 1e-11);
+        AssertClose([.. Hours.Zip(Marks, (hour, mark) => mark - fit.Predict(hour).Mean)], fit.Residuals, 1e-12);
+
+        AssertClose(
+            [-1.629019628703, -2.3561386563108, -2.1681359639742, -1.3239797668419, -1.629019628703],
+            fit.LeaveOneOut(),
+            1e-11);
+    }
+
+    [Fact]
+    public void Answers_WhenThePriorsAreWide_AreThoseOfLeastSquares()
+    {
+        var random = new Random(1);
+        var x = Matrix<double>.Create(12, 3, (_, _) => StandardNormal.Sample(random));
+        double[] y =
+            [.. Enumerable.Range(0, 12).Select(i => 5 + x[i, 0] - 2 * x[i, 1] + StandardNormal.Sample(random))];
+        y[4] += 20;
+
+        var line = LinearRegression.Fit(x, y);
+        var fit = BayesianLinearRegression.Fit(x, y, Repeat(Normal.FromStandardDeviation(0, 1e7), 3));
+
+        AssertClose(line.Residuals, fit.Residuals, 1e-9);
+        var slope = line.ConfidenceIntervalForSlope(1, 0.95);
+        Assert.Equal(slope.Lower, fit.Slope(1).Quantile(0.025), 1e-9);
+        Assert.Equal(slope.Upper, fit.Slope(1).Quantile(0.975), 1e-9);
+        var next = line.PredictionIntervalAt([1, 2, 3], 0.95);
+        Assert.Equal(next.Lower, fit.PredictObservation([1, 2, 3]).Quantile(0.025), 1e-9);
+        Assert.Equal(next.Upper, fit.PredictObservation([1, 2, 3]).Quantile(0.975), 1e-9);
+
+        // each point against a line through the others, where the miss has Student's t distribution
+        var left = fit.LeaveOneOut();
+        for (var i = 0; i < y.Length; i++)
+        {
+            var others = LinearRegression.Fit(Without(x, i), [.. y.Where((_, j) => j != i)]);
+            var deviation = double.Hypot(others.StandardErrorAt(x.Row(i)), others.ResidualStandardDeviation);
+            var t = new StudentT(7).LogDensity((y[i] - others.Predict(x.Row(i))) / deviation);
+
+            Assert.Equal(t - Math.Log(deviation), left[i], 1e-9);
+        }
+    }
+
+    [Fact]
+    public void Slope_WhenOnePriorIsAMillionTimesWider_StillLearnsTheOther()
+    {
+        // from x^T * x, rounding would hide the second input, and its slope would keep its prior, -1.96 to 1.96
+        // expected values from mpmath as above, once x0 is taken out of x1 and y, because a prior of 1e6 is flat here
+        var x = Matrix<double>.FromColumns([1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 1, 0, 1, 0, 0, 1]);
+        double[] y = [5.1, 10.2, 12.0, 11.1, 16.3, 15.0, 16.8, 22.1];
+
+        var slope = BayesianLinearRegression.Fit(x, y, [Normal.FromStandardDeviation(0, 1e6), StandardNormal]).Slope(1);
+
+        Assert.Equal(3.0990939641402, slope.Mean, 1e-9);
+        Assert.Equal(2.7868256855822, slope.Quantile(0.025), 1e-9);
+        Assert.Equal(3.3278830286329, slope.Quantile(0.975), 1e-9);
+    }
+
+    [Fact]
+    public void Slope_WhenThePriorIsDenied_HasTwoAnswersAndMuchNoise()
+    {
+        // the points lie along 8, which a prior of 0 +- 1 calls absurd. So the slope is 8 with hardly any noise, or it
+        // is small with a noise above 10. Expected values from mpmath, as in the first test
+        double[] x = [-1.5, -0.5, 0.5, 1.5];
+        double[] y = [-11.9999, -4.00015, 4.00002, 12.00006];
+
+        var fit = BayesianLinearRegression.Fit(x, y, StandardNormal);
+
+        Assert.Equal(0.34829465062767, fit.Slope(0).CumulativeProbability(0), 1e-10);
+        Assert.Equal(0.00064613425398332, fit.Slope(0).ProbabilityAbove(7.9), 1e-10);
+        Assert.Equal(13.546000423897, fit.NoiseStandardDeviation, 1e-6);
+        Assert.Equal(-11.774628359729, fit.LogEvidence, 1e-10);
+    }
+
+    [Fact]
+    public void LogEvidence_WhenASlopeIsAdded_IsTheDensityAtZeroBeforeOverThatAfter()
+    {
+        // the rule of Savage and Dickey: the Bayes factor for a slope of 0 is density after / density before, at 0
+        var x = Matrix<double>.FromColumns([1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 1, 0, 1, 0, 0, 1]);
+        double[] y = [5.1, 7.2, 9.0, 11.1, 12.3, 15.0, 16.8, 18.1];
+        var priors = new[] { Normal.FromStandardDeviation(1, 2), Normal.FromStandardDeviation(0.5, 1) };
+
+        var both = BayesianLinearRegression.Fit(x, y, priors);
+        var first = BayesianLinearRegression.Fit(x.Column(0), y, priors[0]);
+
+        var logFactor = both.Slope(1).LogDensity(0) - priors[1].LogDensity(0);
+        Assert.Equal(first.LogEvidence - both.LogEvidence, logFactor, 1e-10);
+    }
+
+    [Fact]
+    public void Combination_WhenTwoInputsAreEqual_KnowsTheirSumAndNotTheirDifference()
+    {
+        // two slopes of 2 with a variance of 1 have a sum of 4 and a difference of 0, both with a variance of 2
+        var one = BayesianLinearRegression.Fit(Hours, Marks, Normal.FromVariance(4, 2));
+        var two = BayesianLinearRegression.Fit(
+            Matrix<double>.FromColumns(Hours, Hours), Marks, Repeat(Normal.FromVariance(2, 1), 2));
+
+        Assert.Equal(one.Slope(0).Quantile(0.9), two.Combination([1, 1]).Quantile(0.9), 1e-12);
+        Assert.Equal(0, two.Combination([1, -1]).Mean, 1e-12);
+        Assert.Equal(2, two.Combination([1, -1]).Variance, 1e-12);
+        Assert.Equal(one.LogEvidence, two.LogEvidence, 1e-11);
+    }
+
+    [Fact]
+    public void Slope_WhenDrawnFromItsPrior_IsInsideA95PercentIntervalIn95Percent()
+    {
+        var random = new Random(2);
+        var prior = Normal.FromStandardDeviation(1, 2);
+        var held = 0;
+        for (var trial = 0; trial < 2000; trial++)
+        {
+            var slope = prior.Sample(random);
+            double[] x = [1, 2, 3, 4, 5, 6];
+            var y = x.Select(v => 10 + slope * v + 3 * StandardNormal.Sample(random)).ToArray();
+
+            var below = BayesianLinearRegression.Fit(x, y, prior).Slope(0).CumulativeProbability(slope);
+            if (below is > 0.025 and < 0.975) held++;
+        }
+
+        // 95% of 2000 is 1900, with a standard deviation of root(2000 * 0.95 * 0.05) = 10
+        Assert.InRange(held, 1860, 1940);
+    }
+
+    [Theory]
+    [InlineData(1e-100)]
+    [InlineData(1e100)]
+    public void Answers_WhenTheUnitOfYChanges_ChangeWithIt(double unit)
+    {
+        var fit = BayesianLinearRegression.Fit(Hours, Marks, Normal.FromStandardDeviation(2, 1));
+        var other = BayesianLinearRegression.Fit(
+            Hours, [.. Marks.Select(mark => mark * unit)], Normal.FromStandardDeviation(2 * unit, unit));
+
+        Assert.Equal(fit.Slope(0).Quantile(0.1), other.Slope(0).Quantile(0.1) / unit, 1e-11);
+        Assert.Equal(fit.LeaveOneOut()[2], other.LeaveOneOut()[2] + Math.Log(unit), 1e-10);
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(1e-5, 1000)]
+    public void LeaveOneOut_WhenAPointAloneDecidesASlope_AsksItsPrior(double noise, double deviation)
+    {
+        // the only one of its category, 700 above: without it the others say nothing about that slope but its prior
+        // rounding leaves about 1e-13 of 1000 at that point, which must not count beside the small noise
+        var x = Matrix<double>.FromColumns([1, 2, 3, 4, 5, 6, 7], [0, 0, 0, 1, 0, 0, 0]);
+        double[] errors = [0.2, -0.1, 0.3, 0, -0.2, 0.1, 0.2];
+        double[] y = [.. errors.Select((error, i) => 1000.3 * (i + 1) + noise * error)];
+        y[3] += 700;
+        var priors = Repeat(Normal.FromStandardDeviation(0, deviation), 2);
+
+        var fit = BayesianLinearRegression.Fit(x, y, priors);
+        var others = BayesianLinearRegression.Fit(Without(x, 3), [.. y.Where((_, i) => i != 3)], priors);
+
+        Assert.Equal(others.PredictObservation(x.Row(3)).LogDensity(y[3]), fit.LeaveOneOut()[3], 1e-10);
+    }
+
+    [Fact]
+    public void Fit_WhenThePointsAreOnALine_Throws()
+    {
+        var prior = Normal.FromStandardDeviation(1, 1);
+
+        var error = Assert.Throws<CalculationException>(
+            () => BayesianLinearRegression.Fit([1, 2, 3, 4, 5], [0.3, 0.5, 0.7, 0.9, 1.1], prior));
+        Assert.Contains("size of the noise", error.Message);
+        Assert.Throws<CalculationException>(() => BayesianLinearRegression.Fit(Hours, [7, 7, 7, 7, 7], prior));
+
+        // with several inputs the rounding is larger
+        var random = new Random(3);
+        for (var trial = 0; trial < 50; trial++)
+        {
+            var x = Matrix<double>.Create(100, 10, (_, _) => 10 * random.NextDouble());
+            var y = Enumerable.Range(0, 100).Select(i => 2 + 0.3 * x[i, 0] + 0.1 * x[i, 1] + 0.7 * x[i, 2]).ToArray();
+            Assert.Throws<CalculationException>(() => BayesianLinearRegression.Fit(x, y, Repeat(prior, 10)));
+        }
+
+        // only the last one is off, so the others give it no density
+        var oneOff = BayesianLinearRegression.Fit(Hours, [1, 2, 3, 4, 9], prior);
+        Assert.Throws<CalculationException>(oneOff.LeaveOneOut);
+    }
+
+    [Fact]
+    public void Fit_WhenAPriorIsSoWideThatRoundingHidesTheOthers_NamesIt()
+    {
+        var x = Matrix<double>.FromColumns(Hours, [0, 1, 1, 0, 1]);
+
+        var error = Assert.Throws<CalculationException>(
+            () => BayesianLinearRegression.Fit(x, Marks, [Normal.FromStandardDeviation(0, 1e20), StandardNormal]));
+
+        Assert.StartsWith("slopes[0]", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenArgumentsAreWrong_SaysWhich()
+    {
+        var x = Matrix<double>.Create(5, 3, (i, j) => i * j);
+
+        var tooFew = Assert.Throws<ArgumentException>(
+            () => BayesianLinearRegression.Fit(x, Marks, Repeat(StandardNormal, 3)));
+        Assert.StartsWith("x has 5 points, but needs at least 6", tooFew.Message);
+
+        Assert.Throws<ArgumentException>("y", () => BayesianLinearRegression.Fit(Hours, [1, 2], StandardNormal));
+        Assert.Throws<ArgumentException>("slopes", () => BayesianLinearRegression.Fit(x, Marks, [StandardNormal]));
+        Assert.Throws<ArgumentException>(
+            "slopes", () => BayesianLinearRegression.Fit(Hours, Marks, Normal.FromVariance(2, 0)));
+        Assert.Throws<ArgumentException>(
+            "x", () => BayesianLinearRegression.Fit([1, 2, double.NaN, 4, 5], Marks, StandardNormal));
+
+        var fit = BayesianLinearRegression.Fit(Hours, Marks, StandardNormal);
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => fit.Slope(1));
+        Assert.Throws<ArgumentException>("weights", () => fit.Combination([1, 2]));
+        Assert.Throws<ArgumentException>("x", () => fit.Predict([1, 2]));
+    }
+
+    private static Normal[] Repeat(Normal prior, int count) => [.. Enumerable.Repeat(prior, count)];
+
+    private static Matrix<double> Without(Matrix<double> x, int row) =>
+        Matrix<double>.Create(x.Rows - 1, x.Columns, (i, j) => x[i < row ? i : i + 1, j]);
+}

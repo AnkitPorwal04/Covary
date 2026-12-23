@@ -1,0 +1,69 @@
+using Covary.Lessons;
+using Covary.Site;
+
+if (args is not ([] or [_] or [_, "--drafts"]))
+{
+    Console.Error.WriteLine("""
+        To see the site while you write it: dotnet run --project site/src/Covary.Site
+        To build it: dotnet run --project site/src/Covary.Site -- <output folder> [--drafts]
+        """);
+    return 1;
+}
+
+// GetFiles gives the name as it is written, and index.md would not do
+var files = Directory.Exists("content") ? Directory.GetFiles("content").Select(Path.GetFileName) : [];
+if (!files.Contains(ContentFolder.HomeName))
+{
+    Console.Error.WriteLine("There is no content/Index.md here. Run this from the top of the repository.");
+    return 1;
+}
+
+var library = LibraryReader.ReadPackages("src");
+
+if (args is not [var output, ..])
+{
+    const string Folder = "site/src/Covary.Site/obj/preview";
+    SiteAssets.CopyTo(Folder);
+    if (!SiteAssets.Run("build-css.sh", Folder)) return 1;
+
+    try
+    {
+        await new Preview("content", library, Folder).Serve(
+            "http://127.0.0.1:5188",
+            address => Console.WriteLine($"The site is at {address}. Save a lesson, and its page changes"));
+        return 0;
+    }
+    catch (IOException problem)
+    {
+        // such as an address that another preview uses
+        Console.Error.WriteLine(problem.Message);
+        return 1;
+    }
+}
+
+var site = SiteBuilder.Build(ContentFolder.Read("content"), Content.Create, library, withDrafts: args.Length > 1);
+
+foreach (var mistake in site.Mistakes)
+{
+    Console.Error.WriteLine(mistake);
+}
+if (site.Mistakes.Count > 0) return 1;
+
+// these come before the pages, because a page names the version of its style sheets and scripts
+SiteAssets.CopyTo(output);
+if (!SiteAssets.Run("build-css.sh", output) || !SiteAssets.Run("build-browser.sh", output)) return 1;
+
+foreach (var (address, html) in site.Pages)
+{
+    var file = Path.Combine(output, address.EndsWith('/') ? $"{address[1..]}index.html" : address[1..]);
+    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+    File.WriteAllText(file, SiteAssets.AddVersions(html, output));
+}
+
+Console.WriteLine($"Wrote {site.Pages.Count} pages to {output}");
+foreach (var address in site.Drafts)
+{
+    Console.WriteLine($"{address} is a draft, and a build without --drafts leaves it out");
+}
+
+return 0;

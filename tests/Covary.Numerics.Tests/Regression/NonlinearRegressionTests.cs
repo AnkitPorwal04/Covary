@@ -1,0 +1,549 @@
+using Covary.Numerics.Calculus;
+using Covary.Numerics.Distributions;
+using Covary.Numerics.LinearAlgebra;
+using Covary.Numerics.Regression;
+using static Covary.Numerics.Tests.Distributions.SamplingAssertions;
+using static Covary.Numerics.Tests.LinearAlgebra.MatrixAssertions;
+
+namespace Covary.Numerics.Tests.Regression;
+
+public class NonlinearRegressionTests
+{
+    [Fact]
+    public void Fit_WhenGivenWorkedExample_FindsTheCurveAndTheNoise()
+    {
+        // the curve p^2 * x is a line through 0, so p^2 = sum(x * y) / sum(x^2) = (3 + 20 + 33) / (1 + 4 + 9) = 4
+        var fit = WorkedExample();
+
+        AssertClose([2], fit.Parameters, 1e-10);
+        Assert.Equal(8, fit.Predict(2), 1e-10);
+
+        // the curve gives 4, 8 and 12, where y is 3, 10 and 11
+        AssertClose([-1, 2, -1], fit.Residuals, 1e-10);
+
+        // the squares of the residuals add up to 6, and 3 points less 1 parameter leaves 2 degrees of freedom
+        Assert.Equal(2, fit.DegreesOfFreedom);
+        Assert.Equal(Math.Sqrt(3), fit.ResidualStandardDeviation, 1e-10);
+    }
+
+    [Fact]
+    public void Intervals_WhenGivenWorkedExample_ReachTheExpectedEnds()
+    {
+        var fit = WorkedExample();
+
+        // the variance of the slope p^2 is 3 / sum(x^2) = 3/14. It changes by 2p = 4 for each 1 of p
+        // so p has a standard error of root(3/14) / 4. At x = 2 the curve is 2 * p^2
+        Assert.Equal(Math.Sqrt(3.0 / 14) / 4, fit.StandardErrorOfParameter(0), 1e-10);
+        Assert.Equal(Math.Sqrt(3.0 / 14) * 2, fit.StandardErrorAt(2), 1e-10);
+
+        // with 2 degrees of freedom, the middle half of StudentT runs from -root(2/3) to root(2/3)
+        var parameter = fit.ConfidenceIntervalForParameter(0, 0.5);
+        Assert.Equal(2 - Math.Sqrt(1.0 / 7) / 4, parameter.Lower, 1e-10);
+        Assert.Equal(2 + Math.Sqrt(1.0 / 7) / 4, parameter.Upper, 1e-10);
+
+        var curve = fit.ConfidenceIntervalAt(2, 0.5);
+        Assert.Equal(8 - Math.Sqrt(4.0 / 7), curve.Lower, 1e-10);
+        Assert.Equal(8 + Math.Sqrt(4.0 / 7), curve.Upper, 1e-10);
+
+        // a new y brings noise of its own, with variance 3, and 3 * 2/3 = 2
+        var next = fit.PredictionIntervalAt(2, 0.5);
+        Assert.Equal(8 - Math.Sqrt(2 + 4.0 / 7), next.Lower, 1e-10);
+        Assert.Equal(8 + Math.Sqrt(2 + 4.0 / 7), next.Upper, 1e-10);
+        Assert.Equal(0.5, next.Probability);
+    }
+
+    [Fact]
+    public void Fit_WhenTheCurveIsALine_AgreesWithLinearRegression()
+    {
+        double[] x = [0, 1, 2, 5, 9];
+        double[] y = [2, 1, 4, 3, 8];
+
+        var line = LinearRegression.Fit(x, y);
+        var fit = NonlinearRegression.Fit(x, y, (x, p) => p[0] + p[1] * x, [0, 0]);
+
+        AssertClose([line.Intercept, line.Slopes[0]], fit.Parameters, 1e-12);
+        Assert.Equal(line.StandardErrorAt(0), fit.StandardErrorOfParameter(0), 1e-12);
+        Assert.Equal(line.StandardErrorOfSlope(0), fit.StandardErrorOfParameter(1), 1e-12);
+        Assert.Equal(line.PredictionIntervalAt(4, 0.95).Upper, fit.PredictionIntervalAt(4, 0.95).Upper, 1e-11);
+    }
+
+    // ----- NIST's certified answers ------
+
+    // NIST works these out with 128 bits of precision, about 38 digits, from two starts, the first far away:
+    // https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml. All five are in its group of the highest difficulty
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(100, 0.75)]
+    public void Fit_WhenGivenBoxBod_AgreesWithTheCertifiedValues(double a, double b)
+    {
+        // the oxygen that bacteria use up in polluted water, after some days
+        var fit = NonlinearRegression.Fit(
+            [1, 2, 3, 5, 7, 10],
+            [109, 149, 149, 191, 213, 224],
+            (x, p) => p[0] * (1 - Dual.Exp(-p[1] * x)),
+            [a, b]);
+
+        AssertCertified(fit, [213.80940889, 0.54723748542], [12.354515176, 0.10455993237], 17.088072423);
+    }
+
+    [Theory]
+    [InlineData(100, 10, 1, 1)]
+    [InlineData(700, 5, 0.75, 1.3)]
+    public void Fit_WhenGivenRat43_AgreesWithTheCertifiedValues(double a, double b, double c, double d)
+    {
+        // how onions grow: slowly, then fast, then slowly again
+        var fit = NonlinearRegression.Fit(
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+            [
+                16.08, 33.83, 65.80, 97.20, 191.55, 326.20, 386.87, 520.53,
+                590.03, 651.92, 724.93, 699.56, 689.96, 637.56, 717.41
+            ],
+            (x, p) => p[0] / Dual.Pow(1 + Dual.Exp(p[1] - p[2] * x), 1 / p[3]),
+            [a, b, c, d]);
+
+        AssertCertified(
+            fit,
+            [699.64151270, 5.2771253025, 0.75962938329, 1.2792483859],
+            [16.302297817, 2.0828735829, 0.19566123451, 0.68761936385],
+            28.262414662);
+    }
+
+    [Theory]
+    [InlineData(25, 39, 41.5, 39)]
+    [InlineData(0.25, 0.39, 0.415, 0.39)]
+    public void Fit_WhenGivenMgh09_AgreesWithTheCertifiedValues(double a, double b, double c, double d)
+    {
+        // four parameters that nearly do the same, so rounding costs the most digits here
+        var fit = NonlinearRegression.Fit(
+            [4, 2, 1, 0.5, 0.25, 0.167, 0.125, 0.1, 0.0833, 0.0714, 0.0625],
+            [0.1957, 0.1947, 0.1735, 0.16, 0.0844, 0.0627, 0.0456, 0.0342, 0.0323, 0.0235, 0.0246],
+            (x, p) => p[0] * (x * x + x * p[1]) / (x * x + x * p[2] + p[3]),
+            [a, b, c, d]);
+
+        AssertCertified(
+            fit,
+            [0.19280693458, 0.19128232873, 0.12305650693, 0.13606233068],
+            [0.011435312227, 0.19633220911, 0.080842031232, 0.090025542308],
+            0.0066279236551);
+    }
+
+    [Fact]
+    public void Fit_WhenGivenMgh10_AgreesWithTheCertifiedValues()
+    {
+        // the resistance of a thermistor by temperature. From NIST's first start, [2, 400000, 25000], this throws
+        var fit = NonlinearRegression.Fit(
+            [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125],
+            [34780, 28610, 23650, 19630, 16370, 13720, 11540, 9744, 8261, 7030, 6005, 5147, 4427, 3820, 3307, 2872],
+            (x, p) => p[0] * Dual.Exp(p[1] / (x + p[2])),
+            [0.02, 4000, 250]);
+
+        AssertCertified(
+            fit,
+            [0.0056096364710, 6181.3463463, 345.22363462],
+            [0.00015687892471, 23.309021107, 0.78486103508],
+            2.6009740065);
+    }
+
+    [Fact]
+    public void Fit_WhenGivenThurber_AgreesWithTheCertifiedValues()
+    {
+        // how easily electrons move through a semiconductor, by the logarithm of their density
+        double[][] starts = [[1000, 1000, 400, 40, 0.7, 0.3, 0.03], [1300, 1500, 500, 75, 1, 0.4, 0.05]];
+        var fits = starts.Select(start => NonlinearRegression.Fit(
+            [
+                -3.067, -2.981, -2.921, -2.912, -2.840, -2.797, -2.702, -2.699, -2.633, -2.481, -2.363, -2.322, -1.501,
+                -1.460, -1.274, -1.212, -1.100, -1.046, -0.915, -0.714, -0.566, -0.545, -0.400, -0.309, -0.109, -0.103,
+                0.010, 0.119, 0.377, 0.790, 0.963, 1.006, 1.115, 1.572, 1.841, 2.047, 2.200
+            ],
+            [
+                80.574, 84.248, 87.264, 87.195, 89.076, 89.608, 89.868, 90.101, 92.405, 95.854, 100.696, 101.060,
+                401.672, 390.724, 567.534, 635.316, 733.054, 759.087, 894.206, 990.785, 1090.109, 1080.914, 1122.643,
+                1178.351, 1260.531, 1273.514, 1288.339, 1327.543, 1353.863, 1414.509, 1425.208, 1421.384, 1442.962,
+                1464.350, 1468.705, 1447.894, 1457.628
+            ],
+            (x, p) => (p[0] + x * (p[1] + x * (p[2] + x * p[3]))) / (1 + x * (p[4] + x * (p[5] + x * p[6]))),
+            start));
+
+        Assert.All(fits, fit => AssertCertified(
+            fit,
+            [1288.1396800, 1491.0792535, 583.23836877, 75.416644291, 0.96629502864, 0.39797285797, 0.049727297349],
+            [4.6647963344, 39.571156086, 28.698696102, 5.5675370270, 0.031333340687, 0.014984928198, 0.0065842344623],
+            13.714600784));
+    }
+
+    // ----- what must not matter ------
+
+    [Theory]
+    [InlineData(1.0 / 1048576, 1)]
+    [InlineData(1048576, 1)]
+    [InlineData(1, 1.0 / 1048576)]
+    [InlineData(1, 1048576)]
+    public void Fit_WhenTheUnitsChange_TakesTheSameSteps(double unitOfX, double unitOfY)
+    {
+        // a power of 2 makes no rounding error, so every step has to be the same, and so is the last digit
+        var expected = Decay(Hours, Readings, [1, 1, 0]);
+
+        var fit = Decay(
+            [.. Hours.Select(x => x * unitOfX)],
+            [.. Readings.Select(y => y * unitOfY)],
+            [unitOfY, 1 / unitOfX, 0]);
+
+        double[] units = [unitOfY, 1 / unitOfX, unitOfY];
+        for (var j = 0; j < 3; j++)
+        {
+            Assert.Equal(expected.Parameters[j], fit.Parameters[j] / units[j]);
+            Assert.Equal(expected.StandardErrorOfParameter(j), fit.StandardErrorOfParameter(j) / units[j]);
+        }
+    }
+
+    [Theory]
+    [InlineData(100, 5, -50)]
+    [InlineData(1, 0, 0)] // a flat curve, where the first and the last parameter do the same
+    [InlineData(0, 1, 0)] // the second parameter has no effect yet
+    public void Fit_WhenTheStartIsPoor_StillFindsTheCurve(double a, double b, double c)
+    {
+        var expected = Decay(Hours, Readings, [3, 0.7, 1]);
+
+        AssertClose(expected.Parameters, Decay(Hours, Readings, [a, b, c]).Parameters, 1e-7);
+    }
+
+    [Fact]
+    public void Fit_WhenWholeStepsJumpOverTheAnswer_ShortensThem()
+    {
+        // a bell curve with much noise. A whole step from one side of the answer lands almost as far on the other side
+        double[] y = [-1.831, -0.269, 0.477, 0.160, -0.650, -1.340, -1.767, -0.427, -0.708];
+
+        var fit = NonlinearRegression.Fit(
+            [0, 1, 2, 3, 4, 5, 6, 7, 8],
+            y,
+            (x, p) => p[0] * Dual.Exp(-(x - p[1]) * (x - p[1]) / (p[2] * p[2])) + p[3],
+            [4, 2.2, 1.4, -2]);
+
+        Assert.Equal(2.32, fit.Parameters[1], 0.01);
+    }
+
+    [Fact]
+    public void Fit_WhenThereIsNoNoise_FindsTheExactParameters()
+    {
+        var fit = Decay(Hours, [.. Hours.Select(x => 3 * Math.Exp(-0.7 * x) + 1)], [1, 1, 0]);
+
+        AssertClose([3, 0.7, 1], fit.Parameters, 1e-13);
+        Assert.Equal(0, fit.ResidualStandardDeviation, 1e-14);
+        Assert.Equal(0, fit.StandardErrorOfParameter(1), 1e-14);
+    }
+
+    [Fact]
+    public void Fit_WhenTheCurveChangesItsParameters_GivesTheSameAnswer()
+    {
+        var expected = Decay(Hours, Readings, [1, 1, 0]);
+
+        var fit = NonlinearRegression.Fit(Hours, Readings, (x, p) =>
+        {
+            var value = p[0] * Dual.Exp(-p[1] * x) + p[2];
+            p[0] = 99;
+            return value;
+        }, [1, 1, 0]);
+
+        AssertClose(expected.Parameters, fit.Parameters, 0);
+        Assert.Equal(expected.StandardErrorAt(2), fit.StandardErrorAt(2));
+    }
+
+    [Fact]
+    public void Results_WhenParametersAndResidualsAreChanged_StayThoseOfTheFit()
+    {
+        var fit = WorkedExample();
+
+        fit.Parameters[0] = 100;
+        fit.Residuals[0] = 100;
+
+        Assert.Equal(8, fit.Predict(2), 1e-10);
+        Assert.Equal(Math.Sqrt(3), fit.ResidualStandardDeviation, 1e-10);
+        var interval = fit.ConfidenceIntervalForParameter(0, 0.5);
+        Assert.Equal(2, (interval.Lower + interval.Upper) / 2, 1e-10);
+    }
+
+    [Fact]
+    public void Intervals_WhenRepeatedForManySamples_ContainTheTruthAsOftenAsTheySay()
+    {
+        // the true curve is 3 * exp(-0.7 * x) + 1, with noise that is small next to it
+        const int Samples = 400;
+        var noise = Normal.FromStandardDeviation(0, 0.05);
+        var random = new Random(1);
+        var truth = 3 * Math.Exp(-0.7 * 2) + 1;
+
+        var (parameterHits, curveHits, newPointHits) = (0, 0, 0);
+        for (var i = 0; i < Samples; i++)
+        {
+            var y = Hours.Select(x => 3 * Math.Exp(-0.7 * x) + 1 + noise.Sample(random));
+            var fit = Decay(Hours, [.. y], [1, 1, 0]);
+
+            var parameter = fit.ConfidenceIntervalForParameter(1, 0.9);
+            if (parameter.Lower <= 0.7 && 0.7 <= parameter.Upper) parameterHits++;
+
+            var curve = fit.ConfidenceIntervalAt(2, 0.9);
+            if (curve.Lower <= truth && truth <= curve.Upper) curveHits++;
+
+            var newPoint = truth + noise.Sample(random);
+            var next = fit.PredictionIntervalAt(2, 0.9);
+            if (next.Lower <= newPoint && newPoint <= next.Upper) newPointHits++;
+        }
+
+        AssertShare(0.9, parameterHits, Samples);
+        AssertShare(0.9, curveHits, Samples);
+        AssertShare(0.9, newPointHits, Samples);
+    }
+
+    // ----- points with errors of their own ------
+
+    [Fact]
+    public void Fit_WhenPointsHaveErrors_AgreesWithScipy()
+    {
+        // expected values from scipy.optimize.curve_fit(..., sigma=errors)
+        double[] x = [0, 1, 2, 4, 7];
+        double[] y = [4.1, 3.2, 2.1, 1.6, 1.3];
+        double[] errors = [0.2, 0.1, 0.1, 0.05, 0.02];
+
+        var fit = NonlinearRegression.Fit(
+            x, y, errors, (x, p) => p[0] * Dual.Exp(-p[1] * x) + p[2], [3, 0.5, 1]);
+
+        AssertClose([3.060224421, 0.532316084577, 1.22589495637], fit.Parameters, 1e-7);
+        Assert.Equal(0.296805005076, fit.StandardErrorOfParameter(0), 1e-7);
+        Assert.Equal(0.0922719308589, fit.StandardErrorOfParameter(1), 1e-7);
+        Assert.Equal(0.0666861774368, fit.StandardErrorOfParameter(2), 1e-7);
+        Assert.Equal(y[0] - fit.Predict(0), fit.Residuals[0], 1e-14);
+    }
+
+    [Fact]
+    public void Fit_WhenALineHasErrors_AgreesWithLinearRegression()
+    {
+        Vector<double> x = [1, 2, 4, 7];
+        Vector<double> y = [3, 1, 6, 5];
+        Vector<double> errors = [1, 3, 2, 5];
+        var expected = LinearRegression.Fit(x, y, errors);
+
+        var fit = NonlinearRegression.Fit(x, y, errors, (x, p) => p[0] + p[1] * x, [1, 1]);
+
+        Assert.Equal(expected.Slopes[0], fit.Parameters[1], 1e-10);
+        Assert.Equal(expected.ResidualStandardDeviation, fit.ResidualStandardDeviation, 1e-10);
+        Assert.Equal(expected.StandardErrorAt(3), fit.StandardErrorAt(3), 1e-10);
+        AssertClose(expected.Residuals, fit.Residuals, 1e-10);
+    }
+
+    [Fact]
+    public void Fit_WhenTheLineGoesThroughTheOrigin_AgreesWithScipy()
+    {
+        // the length of a pendulum, and the square of the time for one swing. Expected values from curve_fit
+        double[] lengths = [0.2, 0.4, 0.6, 0.8, 1];
+        double[] squares = [0.9 * 0.9, 1.27 * 1.27, 1.55 * 1.55, 1.8 * 1.8, 2 * 2];
+
+        var fit = NonlinearRegression.Fit(lengths, squares, (x, p) => p[0] * x, [1]);
+
+        Assert.Equal(4.01848182, fit.Parameters[0], 1e-8);
+        Assert.Equal(0.01128751, fit.StandardErrorOfParameter(0), 1e-8);
+    }
+
+    [Fact]
+    public void PredictionIntervalAt_WhenAllErrorsAreEqual_IsThatOfThePlainFit()
+    {
+        double[] x = [1, 2, 4, 7];
+        double[] y = [3, 1, 6, 5];
+
+        var expected = NonlinearRegression.Fit(x, y, (x, p) => p[0] * x, [1]).PredictionIntervalAt(3, 0.9);
+        var actual = NonlinearRegression.Fit(x, y, [2, 2, 2, 2], (x, p) => p[0] * x, [1]).PredictionIntervalAt(3, 0.9);
+
+        Assert.Equal(expected.Lower, actual.Lower, 1e-10);
+        Assert.Equal(expected.Upper, actual.Upper, 1e-10);
+    }
+
+    [Fact]
+    public void Methods_WhenErrorsDoNotFit_Throw()
+    {
+        double[] x = [1, 2, 4];
+        double[] y = [3, 5, 9];
+        NonlinearRegression FitWith(double[] errors) =>
+            NonlinearRegression.Fit(x, y, errors, (x, p) => p[0] * x, [1]);
+
+        Assert.Throws<ArgumentException>("standardErrors", () => FitWith([1, 1]));
+        Assert.Throws<ArgumentException>("standardErrors", () => FitWith([1, 0, 1]));
+        Assert.Throws<InvalidOperationException>(() => FitWith([1, 2, 1]).PredictionIntervalAt(1, 0.95));
+    }
+
+    // ----- when there is no answer ------
+
+    [Fact]
+    public void Fit_WhenTwoParametersDoTheSame_SaysSo()
+    {
+        // 2 * 3 and 3 * 2 give the same line
+        var error = Assert.Throws<CalculationException>(
+            () => NonlinearRegression.Fit([1, 2, 3, 4], [6, 13, 17, 24], (x, p) => p[0] * p[1] * x, [1, 1]));
+
+        Assert.Contains("cannot be told apart", error.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void Fit_WhenYDoesNotVary_SaysThatTheRateCouldBeAnything(double y)
+    {
+        // a flat curve has a = 0 in a * exp(-b * x) + c, and then b does nothing. After rounding, a is only almost 0
+        var error = Assert.Throws<CalculationException>(() => Decay(Hours, [.. Hours.Select(_ => y)], [1, 1, 0]));
+
+        Assert.StartsWith("Parameter 1 cannot be told apart", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenAParameterIsNotUsed_NamesIt()
+    {
+        var error = Assert.Throws<CalculationException>(
+            () => NonlinearRegression.Fit([1, 2, 3, 4], [6, 13, 17, 24], (x, p) => p[1] * x, [1, 1]));
+
+        Assert.StartsWith("Parameter 0 ", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenTheCurveIsNotFiniteAtTheStart_NamesThePoint()
+    {
+        var error = Assert.Throws<CalculationException>(
+            () => NonlinearRegression.Fit([0, 1, 2], [1, 2, 3], (x, p) => p[0] / x, [1]));
+
+        Assert.StartsWith("The curve is ", error.Message);
+        Assert.Contains("at point 0", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenTheDerivativeIsNotFinite_NamesTheParameter()
+    {
+        // root(p) is infinitely steep at 0
+        var error = Assert.Throws<CalculationException>(
+            () => NonlinearRegression.Fit([0, 1, 2], [1, 2, 3], (x, p) => p[0] * x + Dual.Sqrt(p[1]), [1, 0]));
+
+        Assert.Contains("for parameter 1", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenTheClosestCurveIsInfinitelyFarAway_Throws()
+    {
+        // a * (1 - exp(-b * x)) comes closer and closer to the line 2 * x as a grows and b = 2 / a shrinks
+        var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
+            [1, 2, 3, 4], [2, 4, 6, 8], (x, p) => p[0] * (1 - Dual.Exp(-p[1] * x)), [1, 1]));
+
+        Assert.Contains("did not converge", error.Message);
+    }
+
+    [Theory]
+    [InlineData(-10, 1)]
+    [InlineData(10, 1)]
+    [InlineData(30, 2)]
+    public void Fit_WhenTheStartIsFarFromThePeak_ThrowsAndGivesNoAnswer(double center, double width)
+    {
+        // the bell 2 * exp(-(x - 3)^2 / 0.5), rounded to 2 decimals. From a start far away, the search ends where the
+        // curve is almost a flat line. Taken as an answer, that would have parameters from 1e5 to 1e32
+        double[] x = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+        double[] y = [0, 0, 0.27, 2, 0.27, 0, 0, 0, 0];
+
+        var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
+            x, y, (x, p) => p[0] * Dual.Exp(-(x - p[1]) * (x - p[1]) / (2 * p[2] * p[2])), [1, center, width]));
+
+        Assert.Contains("did not converge", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenOnlyRoundingSettlesTheParameters_Throws()
+    {
+        // a bell so narrow that only the point at 2 is on it, so many heights and places fit almost exactly
+        double[] x = [0, 1, 2, 3, 4, 5];
+
+        var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
+            x,
+            [.. x.Select(x => 3 * Math.Exp(-(x - 2.4) * (x - 2.4) / 0.04) + 1)],
+            (x, p) => p[0] * Dual.Exp(-(x - p[1]) * (x - p[1]) / (p[2] * p[2])) + p[3],
+            [3.5, 2.5, 0.3, 0]));
+
+        Assert.Contains("did not converge", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenTheClosestCurveHasNoValue_Throws()
+    {
+        // the points lie on 2 * x, but the curve only has a value for p below 1, so the search is stuck there
+        var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
+            [1, 2, 3], [2, 4, 6], (x, p) => p[0] < 1 ? p[0] * x : double.NaN, [0.5]));
+
+        Assert.Contains("did not converge", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenNoPointsAreLeftForTheNoise_Throws()
+    {
+        var error = Assert.Throws<ArgumentException>("x", () => Decay([1, 2, 3], [3, 2, 1], [1, 1, 0]));
+
+        Assert.Contains("At least 4 points", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenGivenBadArguments_Throws()
+    {
+        Assert.Throws<ArgumentException>("y", () => Decay(Hours, [1, 2], [1, 1, 0]));
+        Assert.Throws<ArgumentException>("initial", () => Decay(Hours, Readings, []));
+        Assert.Throws<ArgumentException>("initial", () => Decay(Hours, Readings, [1, double.NaN, 0]));
+        Assert.Throws<ArgumentException>("x", () => Decay([0, 1, 2, double.NaN], [1, 2, 3, 4], [1, 1, 0]));
+        Assert.Throws<ArgumentException>("y", () => Decay([0, 1, 2, 3], [1, 2, 3, double.NaN], [1, 1, 0]));
+        Assert.Throws<ArgumentNullException>("curve", () => NonlinearRegression.Fit(Hours, Readings, null!, [1]));
+    }
+
+    [Fact]
+    public void Methods_WhenGivenBadArguments_Throw()
+    {
+        var fit = WorkedExample();
+
+        Assert.Throws<ArgumentOutOfRangeException>("x", () => fit.Predict(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("parameter", () => fit.StandardErrorOfParameter(1));
+        Assert.Throws<ArgumentOutOfRangeException>("parameter", () => fit.ConfidenceIntervalForParameter(-1, 0.95));
+        Assert.Throws<ArgumentOutOfRangeException>("confidence", () => fit.ConfidenceIntervalAt(1, 95));
+        Assert.Throws<ArgumentOutOfRangeException>("probability", () => fit.PredictionIntervalAt(1, 95));
+    }
+
+    [Fact]
+    public void Predict_WhenTheCurveHasNoValueThere_Throws()
+    {
+        var fit = NonlinearRegression.Fit([1, 2, 4], [2, 1, 1], (x, p) => p[0] / x, [1]);
+
+        Assert.Throws<CalculationException>(() => fit.Predict(0));
+    }
+
+    private static readonly double[] Hours = [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8];
+
+    // near 3 * exp(-0.7 * x) + 1
+    private static readonly double[] Readings = [4.05, 3.08, 2.51, 2.02, 1.77, 1.33, 1.22, 1.06, 1.09, 0.98];
+
+    [Fact]
+    public void Fit_WhenTheGuessIsAVector_StartsFromIt()
+    {
+        var guess = Vector<double>.From([1, 0.5, 0]);
+
+        var fit = NonlinearRegression.Fit(Hours, Readings, (x, p) => p[0] * Dual.Exp(-p[1] * x) + p[2], guess);
+
+        Assert.Equal(Decay(Hours, Readings, [1, 0.5, 0]).Parameters.ToArray(), fit.Parameters.ToArray());
+    }
+
+    private static NonlinearRegression Decay(double[] x, double[] y, double[] initial) =>
+        NonlinearRegression.Fit(x, y, (x, p) => p[0] * Dual.Exp(-p[1] * x) + p[2], initial);
+
+    /// <summary>The points (1, 3), (2, 10) and (3, 11), with the curve p^2 * x.</summary>
+    private static NonlinearRegression WorkedExample() =>
+        NonlinearRegression.Fit([1, 2, 3], [3, 10, 11], (x, p) => p[0] * p[0] * x, [1]);
+
+    /// <summary>Checks 6 digits or more of every parameter, its standard error and the noise.</summary>
+    private static void AssertCertified(
+        NonlinearRegression fit, double[] parameters, double[] standardErrors, double residualStandardDeviation)
+    {
+        for (var j = 0; j < parameters.Length; j++)
+        {
+            Assert.Equal(1, fit.Parameters[j] / parameters[j], 2e-7);
+            Assert.Equal(1, fit.StandardErrorOfParameter(j) / standardErrors[j], 2e-7);
+        }
+
+        Assert.Equal(1, fit.ResidualStandardDeviation / residualStandardDeviation, 1e-9);
+    }
+}

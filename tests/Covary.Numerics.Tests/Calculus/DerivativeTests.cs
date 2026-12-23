@@ -1,0 +1,207 @@
+using Covary.Numerics.Calculus;
+
+namespace Covary.Numerics.Tests.Calculus;
+
+public class DerivativeTests
+{
+    [Fact]
+    public void At_WhenFunctionIsACube_MatchesHandWorkedSlope()
+    {
+        // x^3 has slope 3 * x^2, which is 3 * 4 = 12 at 2. Three steps remove the whole error, so this is exact
+        Assert.Equal(12, Derivative.At(x => x * x * x, 2, largestStep: 1));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(1e4)]
+    [InlineData(1e6)]
+    public void At_WhenXIsLarge_KeepsItsDigits(double x)
+    {
+        // sin bends just as much at 1e6 as at 1, so the same step suits both
+        AssertRelative(Math.Cos(x), Derivative.At(Math.Sin, x, largestStep: 1));
+    }
+
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(1e-5)]
+    [InlineData(1e-3)]
+    [InlineData(1)]
+    [InlineData(1e3)]
+    [InlineData(1e6)]
+    public void At_WhenXIsNearAnAsymptote_KeepsItsDigits(double x)
+    {
+        AssertRelative(-1 / (x * x), Derivative.At(value => 1 / value, x, largestStep: x / 2));
+        AssertRelative(1 / x, Derivative.At(Math.Log, x, largestStep: x / 2));
+    }
+
+    [Fact]
+    public void At_WhenTimeIsInSeconds_FollowsMicrosecondsAndNanoseconds()
+    {
+        // a charge that decays over a microsecond, and a wave that turns once every 6 nanoseconds
+        var decay = Derivative.At(t => Math.Exp(-t / 1e-6), 1e-6, largestStep: 1e-6);
+        var wave = Derivative.At(t => Math.Sin(1e9 * t), 1e-9, largestStep: 1e-9);
+
+        AssertRelative(-1e6 / Math.E, decay);
+        AssertRelative(1e9 * Math.Cos(1), wave);
+    }
+
+    [Theory]
+    [InlineData(1000)] // about 160 waves
+    [InlineData(1e-3)]
+    public void At_WhenLargestStepIsFarFromIdeal_StillFindsTheSlope(double largestStep)
+    {
+        AssertRelative(Math.Cos(2), Derivative.At(Math.Sin, 2, largestStep));
+    }
+
+    [Fact]
+    public void At_WhenFunctionIsFlat_ReturnsZero()
+    {
+        Assert.Equal(0, Derivative.At(_ => 7, 3, largestStep: 1));
+        Assert.Equal(0, Derivative.At(x => x * x, 0, largestStep: 1));
+        Assert.Equal(0, Derivative.At(Math.Sin, Math.PI / 2, largestStep: 1), 1e-12);
+
+        // always 1, apart from rounding
+        Assert.Equal(0, Derivative.At(x => Math.Pow(Math.Sin(x), 2) + Math.Pow(Math.Cos(x), 2), 2, largestStep: 1));
+
+        // always 1 too, but more steps round more: at 1.3 the values are up to 6 epsilons apart
+        Assert.Equal(0, Derivative.At(x => (x + 1) * (x + 1) - x * x - 2 * x, 1.3, largestStep: 1));
+    }
+
+    [Fact]
+    public void At_WhenFunctionIsALine_ReturnsItsSlope()
+    {
+        AssertRelative(3, Derivative.At(x => 3 * x + 0.1, 0.7, largestStep: 1));
+    }
+
+    [Fact]
+    public void At_WhenAWaveRepeatsWithinTheStep_IsNotFooledByItsZeros()
+    {
+        // sin(4 * pi * x) is exactly 0 at 0, 1/4, 1/2 and 1, and its slope at 0 is 4 * pi
+        AssertRelative(4 * Math.PI, Derivative.At(x => double.SinPi(4 * x), 0, largestStep: 1));
+    }
+
+    [Fact]
+    public void At_WhenAStepGivesTheSameValueOnBothSides_StillFindsTheSlope()
+    {
+        // x^3 - x is 0 at -1, 0 and 1, and the fourth step from 0 is 8 / 2^3 = 1. That step alone says that f is flat
+        AssertRelative(-1, Derivative.At(x => x * x * x - x, 0, largestStep: 8));
+        AssertRelative(-1, Derivative.At(x => 1 + x * x * x - x, 0, largestStep: 8));
+        Assert.Equal(0, Derivative.At(x => 1 + x * x * (x * x - 1), 0, largestStep: 8), precision: 6);
+    }
+
+    [Fact]
+    public void At_WhenTheStepRounds_DividesByTheRealDistance()
+    {
+        // doubles near 1e9 are 1.2e-7 apart, so 1e9 + 0.1 is really 0.10000002 further
+        // f rises by 0.20000005 there, and dividing that by 0.1 would not give 2
+        Assert.Equal(2, Derivative.At(x => 2 * (x - 1e9), 1e9, largestStep: 0.1));
+    }
+
+    [Fact]
+    public void At_WhenBothSidesAreDifferentCurvesWithOneSlope_FindsIt()
+    {
+        // x * |x| is -x^2 on the left of 0 and x^2 on the right, and both have slope 0 there
+        Assert.Equal(0, Derivative.At(x => x * Math.Abs(x), 0, largestStep: 1));
+    }
+
+    [Fact]
+    public void At_WhenThereIsACorner_GivesTheSlopeOnEachSide()
+    {
+        // the slope between -step and step would be 0
+        var error = Assert.Throws<CalculationException>(() => Derivative.At(Math.Abs, 0, largestStep: 1));
+
+        Assert.Contains("-1 from the left and 1 from the right", error.Message);
+        Assert.Contains("corner", error.Message);
+    }
+
+    [Fact]
+    public void At_WhenTheSlopeDoesNotConverge_ThrowsCalculationException()
+    {
+        AssertDoesNotConverge(x => x < 0 ? 0 : 1, 0); // a jump
+        AssertDoesNotConverge(Math.Cbrt, 0); // vertical there
+        AssertDoesNotConverge(x => Math.Sin(x) + 1e-6 * Math.Sin(1e7 * x * x), 1); // noise
+    }
+
+    [Fact]
+    public void At_WhenTheFunctionIsAFloat_SaysThatItIsRounded()
+    {
+        // a float keeps 7 digits, and subtracting loses more
+        var error = Assert.Throws<CalculationException>(
+            () => Derivative.At(x => MathF.Sin((float)x), 1, largestStep: 1));
+
+        Assert.Contains("rounded, as a float is", error.Message);
+    }
+
+    [Fact]
+    public void At_WhenRoundingHidesTheSlope_IsNotFooledByValuesThatAgree()
+    {
+        // doubles near 1e9 are 1e-7 apart. The changes in f round to 64, 32 and 16 of those gaps at three steps in a
+        // row, which looks like a line of slope 1, but cos(6.3) is 0.99986
+        AssertDoesNotConverge(x => 1e9 + Math.Sin(x), 6.3);
+
+        // doubles near 1e10 are 2e-6 apart. The slope is 4 * 3.4^3 = 157.216, but estimates agree on 157.21616
+        AssertDoesNotConverge(x => 1e10 + x * x * x * x, 3.4);
+
+        // a change of 1e-13 is small, but still 450 epsilons, so this is not flat either
+        AssertDoesNotConverge(x => 1 + 1e-13 * x, 0);
+    }
+
+    [Fact]
+    public void At_WhenFunctionHasNoValueThere_ThrowsCalculationException()
+    {
+        var error = Assert.Throws<CalculationException>(() => Derivative.At(x => 1 / (x * x), 0, largestStep: 1));
+
+        Assert.Contains("f(0)", error.Message);
+        Assert.DoesNotContain("smaller", error.Message); // no step would help
+    }
+
+    [Fact]
+    public void At_WhenFunctionStopsThere_NamesThePointOutside()
+    {
+        // root(x) starts at 0, so it has no slope from the left
+        var error = Assert.Throws<CalculationException>(() => Derivative.At(Math.Sqrt, 0, largestStep: 1));
+
+        Assert.Contains("f(-1) is NaN", error.Message);
+    }
+
+    [Fact]
+    public void At_WhenLargestStepIsTooLongToSucceed_SuggestsASmallerOne()
+    {
+        // at a millionth, a step of 1 goes past the start of log, and past both sides of the jump in 1 / x
+        var log = Assert.Throws<CalculationException>(() => Derivative.At(Math.Log, 1e-6, largestStep: 1));
+        var inverse = Assert.Throws<CalculationException>(() => Derivative.At(x => 1 / x, 1e-6, largestStep: 1));
+
+        Assert.Contains("use a smaller largestStep", log.Message);
+        Assert.Contains("Use a largestStep well below 1,", inverse.Message);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void At_WhenXIsNotFinite_ThrowsArgumentOutOfRangeException(double x)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("x", () => Derivative.At(_ => 1, x, largestStep: 1));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(1e-20)] // 1 + 1e-20 rounds to 1
+    public void At_WhenLargestStepIsNotUsable_ThrowsArgumentOutOfRangeException(double largestStep)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("largestStep", () => Derivative.At(Math.Sin, 1, largestStep));
+    }
+
+    private static void AssertDoesNotConverge(Func<double, double> f, double x)
+    {
+        var error = Assert.Throws<CalculationException>(() => Derivative.At(f, x, largestStep: 1));
+
+        Assert.Contains("do not converge", error.Message);
+    }
+
+    /// <summary>Within a billionth of the exact slope, whatever its size.</summary>
+    private static void AssertRelative(double expected, double actual) => Assert.Equal(1, actual / expected, 1e-9);
+}

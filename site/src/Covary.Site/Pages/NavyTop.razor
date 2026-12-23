@@ -1,0 +1,9 @@
+@* The navy opening of a page, in two halves that a narrow screen puts below each other. *@
+<header class="navy edge grid grid-cols-1 items-center gap-gutter py-gutter md:grid-cols-2">
+    @ChildContent
+</header>
+
+@code {
+    [Parameter, EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+}

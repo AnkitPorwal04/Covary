@@ -1,0 +1,27 @@
+@* A part of the results. search.js shows it when it has some, and copies the template for each. *@
+<section id="@Id" hidden>
+    <h2 class="border-b border-line pb-2.5">@Title</h2>
+    <ol></ol>
+    <template>
+        <li class="grid grid-cols-1 gap-x-gutter border-b border-line py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-baseline">
+            <div>
+                <PlainLink Address="@null" Class="text-lead">@Name</PlainLink>
+                <p class="text-base text-quiet"></p>
+            </div>
+            <p class="text-base"></p>
+        </li>
+    </template>
+</section>
+
+@code {
+    /// <summary>The name of these entries in SearchIndex, such as lessons.</summary>
+    [Parameter, EditorRequired]
+    public required string Id { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string Title { get; set; }
+
+    /// <summary>An empty element for the name of a result.</summary>
+    [Parameter, EditorRequired]
+    public required RenderFragment Name { get; set; }
+}

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="co2.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Covary.Data/Covary.Data.csproj" />
+    <ProjectReference Include="../../src/Covary.Numerics/Covary.Numerics.csproj" />
+    <ProjectReference Include="../../src/Covary.Plots/Covary.Plots.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="drawing" aria-hidden="true" viewBox="0 0 320 200" stroke-linecap="round" stroke-linejoin="round">
+  <title>Ten points, the line closest to them, and how far each one misses</title>
+  <g fill="none" stroke="var(--color-rust)" stroke-width="2">
+    <path d="M57 141.7L57 136.2"/>
+    <path d="M78 111.8L78 125.6"/>
+    <path d="M102.5 127.9L102.5 113.3"/>
+    <path d="M127 88.8L127 101"/>
+    <path d="M151.5 100.3L151.5 88.6"/>
+    <path d="M172.5 61.2L172.5 78.1"/>
+    <path d="M197 81.9L197 65.7"/>
+    <path d="M225 40.5L225 51.7"/>
+    <path d="M246 54.3L246 41.1"/>
+    <path d="M274 19.8L274 27"/>
+  </g>
+  <path d="M32.5 148.5L298.5 14.7" fill="none" stroke="var(--color-blue)" stroke-width="3.5"/>
+  <g fill="var(--color-apricot)" stroke="var(--color-blue)" stroke-width="2.5">
+    <circle cx="57" cy="141.7" r="7"/>
+    <circle cx="78" cy="111.8" r="7"/>
+    <circle cx="102.5" cy="127.9" r="7"/>
+    <circle cx="127" cy="88.8" r="7"/>
+    <circle cx="151.5" cy="100.3" r="7"/>
+    <circle cx="172.5" cy="61.2" r="7"/>
+    <circle cx="197" cy="81.9" r="7"/>
+    <circle cx="225" cy="40.5" r="7"/>
+    <circle cx="246" cy="54.3" r="7"/>
+    <circle cx="274" cy="19.8" r="7"/>
+  </g>
+</svg>

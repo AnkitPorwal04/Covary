@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A strict CSV reader and parser that returns your own types. A missing or badly written value is an error that names the record and the column, unless you allow a missing one. It is never a silent 0.</Description>
+    <PackageTags>csv;csv-reader;csv-parser;parser;reader;data</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Covary.Data.Tests" />
+  </ItemGroup>
+
+</Project>

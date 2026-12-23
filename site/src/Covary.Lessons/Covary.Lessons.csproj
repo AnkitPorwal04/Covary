@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A lesson may set a value that only its prose uses, and a warning about it must not stop the build.
+    CS0105 is a using line that two blocks repeat, which lets a reader copy either of them.
+  -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS0105</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="../../../content/**/*.md" />
+    <Compile Include="../../../content/**/*.cs" />
+    <ProjectReference
+      Include="../Covary.Site.Generator/Covary.Site.Generator.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- Gives the compiler a list of the lessons, so that renaming one builds this project again. -->
+  <ItemGroup>
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Identity" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Covary.GaussianProcesses/Covary.GaussianProcesses.csproj" />
+    <ProjectReference Include="../../../src/Covary.Plots/Covary.Plots.csproj" />
+  </ItemGroup>
+
+</Project>
