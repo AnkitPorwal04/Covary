@@ -95,6 +95,16 @@ public class HypergeometricTests
     }
 
     [Fact]
+    public void Quantile_WhenProbabilityIsOne_IsTheLargestValueThatCanHappen()
+    {
+        // all 50 successes can be among the 100 drawn, but the total rounds to 1 before that
+        var items = new Hypergeometric(population: 1000, successes: 50, sampleSize: 100);
+
+        Assert.Equal(50, items.Quantile(1));
+        Assert.True(items.Quantile(Math.BitDecrement(1)) < 50);
+    }
+
+    [Fact]
     public void Sample_WhenDrawnManyTimes_MatchesTheProbabilities()
     {
         const int Count = 100_000;

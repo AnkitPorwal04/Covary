@@ -75,7 +75,10 @@ public sealed class Categorical
     {
         CheckFromZeroToOne(probability, nameof(probability));
 
-        return Tails.Quantile(_probabilities, Mean, probability);
+        // the cumulative probability can round to 1 before the last value
+        return probability == 1
+            ? Array.FindLastIndex(_probabilities, share => share > 0)
+            : Tails.Quantile(_probabilities, Mean, probability);
     }
 
     public int Sample(Random random)
