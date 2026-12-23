@@ -103,7 +103,7 @@ public sealed record Binomial
     {
         CheckFromZeroToOne(probability, nameof(probability));
 
-        // the cumulative probability rounds to 1 before the last value
+        // the cumulative probability can round to 1 before the last value
         if (probability == 1) return SuccessProbability == 0 ? 0 : Trials;
 
         return Quantiles.FindWhole(probability, smallest: 0, CumulativeProbability);

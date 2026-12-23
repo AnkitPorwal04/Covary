@@ -104,7 +104,7 @@ public sealed record BetaBinomial
     {
         CheckFromZeroToOne(probability, nameof(probability));
 
-        // the cumulative probability rounds to 1 before the last value
+        // the cumulative probability can round to 1 before the last value
         return probability == 1 ? Trials : Tails.Quantile(Probabilities(), Mean, probability);
     }
 
