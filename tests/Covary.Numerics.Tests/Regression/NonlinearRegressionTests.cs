@@ -169,7 +169,8 @@ public class NonlinearRegressionTests
             fit,
             [1288.1396800, 1491.0792535, 583.23836877, 75.416644291, 0.96629502864, 0.39797285797, 0.049727297349],
             [4.6647963344, 39.571156086, 28.698696102, 5.5675370270, 0.031333340687, 0.014984928198, 0.0065842344623],
-            13.714600784));
+            13.714600784,
+            tolerance: 1e-6)); // a start that differs by 1e-9 moves the last step by up to 4e-7
     }
 
     // ----- what must not matter ------
@@ -232,6 +233,42 @@ public class NonlinearRegressionTests
         AssertClose([3, 0.7, 1], fit.Parameters, 1e-13);
         Assert.Equal(0, fit.ResidualStandardDeviation, 1e-14);
         Assert.Equal(0, fit.StandardErrorOfParameter(1), 1e-14);
+    }
+
+    [Fact]
+    public void Intervals_WhenTheCurvePassesThroughEveryPoint_ThrowWherePredictDoesNot()
+    {
+        var fit = Decay(Hours, [.. Hours.Select(x => 3 * Math.Exp(-0.7 * x) + 1)], [1, 1, 0]);
+
+        Assert.Throws<CalculationException>(() => fit.ConfidenceIntervalForParameter(1, 0.95));
+        Assert.Throws<CalculationException>(() => fit.ConfidenceIntervalAt(0, 0.95));
+        Assert.Throws<CalculationException>(() => fit.PredictionIntervalAt(0, 0.95));
+        Assert.Equal(4, fit.Predict(0), 1e-13);
+    }
+
+    [Fact]
+    public void Intervals_WhenLargeTermsCancelOnAnExactCurve_StillThrow()
+    {
+        // y = 300.1 - 0.3 * x. The residuals are the rounding of the terms, and so are larger than the rounding of y
+        var fit = NonlinearRegression.Fit(
+            [997, 998, 999, 1001, 1002, 1003], [1, 0.7, 0.4, -0.2, -0.5, -0.8], (x, p) => p[0] + p[1] * x, [1, 1]);
+
+        Assert.Throws<CalculationException>(() => fit.PredictionIntervalAt(1000, 0.95));
+    }
+
+    [Fact]
+    public void Intervals_WhenTheNoiseIsTiny_HaveItsWidth()
+    {
+        // the worked example with a billionth of its noise, around the same curve
+        var fit = NonlinearRegression.Fit([1, 2, 3], [4 - 1e-9, 8 + 2e-9, 12 - 1e-9], (x, p) => p[0] * p[0] * x, [1]);
+
+        var parameter = fit.ConfidenceIntervalForParameter(0, 0.5);
+        var curve = fit.ConfidenceIntervalAt(2, 0.5);
+        var next = fit.PredictionIntervalAt(2, 0.5);
+
+        Assert.Equal(2e-9 * Math.Sqrt(1.0 / 7) / 4, parameter.Upper - parameter.Lower, 1e-13);
+        Assert.Equal(2e-9 * Math.Sqrt(4.0 / 7), curve.Upper - curve.Lower, 1e-13);
+        Assert.Equal(2e-9 * Math.Sqrt(2 + 4.0 / 7), next.Upper - next.Lower, 1e-13);
     }
 
     [Fact]
@@ -916,12 +953,16 @@ public class NonlinearRegressionTests
 
     /// <summary>Checks 6 digits or more of every parameter, its standard error and the noise.</summary>
     private static void AssertCertified(
-        NonlinearRegression fit, double[] parameters, double[] standardErrors, double residualStandardDeviation)
+        NonlinearRegression fit,
+        double[] parameters,
+        double[] standardErrors,
+        double residualStandardDeviation,
+        double tolerance = 2e-7)
     {
         for (var j = 0; j < parameters.Length; j++)
         {
-            Assert.Equal(1, fit.Parameters[j] / parameters[j], 2e-7);
-            Assert.Equal(1, fit.StandardErrorOfParameter(j) / standardErrors[j], 2e-7);
+            Assert.Equal(1, fit.Parameters[j] / parameters[j], tolerance);
+            Assert.Equal(1, fit.StandardErrorOfParameter(j) / standardErrors[j], tolerance);
         }
 
         Assert.Equal(1, fit.ResidualStandardDeviation / residualStandardDeviation, 1e-9);
