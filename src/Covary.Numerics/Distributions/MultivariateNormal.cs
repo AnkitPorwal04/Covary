@@ -10,8 +10,8 @@ namespace Covary.Numerics.Distributions;
 /// covariance differ by rounding, it takes their mean.
 /// </summary>
 /// <remarks>
-/// Rounding is up to 1.5e-8 of the product of the two standard deviations, which is about what an inverse can lose. If
-/// they differ by more, it throws.
+/// Rounding is up to 1.5e-8 of the product of the two standard deviations, which is about what the inverse of a matrix
+/// with a condition number of 1e8 can lose. If they differ by more, it throws.
 /// </remarks>
 public sealed class MultivariateNormal
 {
