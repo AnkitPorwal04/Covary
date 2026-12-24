@@ -30,7 +30,7 @@ internal static class HardDistributions
         new ChiSquared(1), new ChiSquared(3), new ChiSquared(1000),
         new Beta(0.01, 0.01), new Beta(0.5, 0.5), new Beta(2, 5), new Beta(0.001, 1000), new Beta(1e5, 1e5),
         new FisherF(1, 1), new FisherF(5, 2), new FisherF(3, 2.5), new FisherF(3, 4), new FisherF(3, 16),
-        new FisherF(1e6, 10), new FisherF(5, 1e6),
+        new FisherF(1e6, 10), new FisherF(5, 1e6), new FisherF(0.01, 16),
         new StudentT(1), new StudentT(2), new StudentT(3), new StudentT(3.5), new StudentT(30), new StudentT(10_000),
         new StudentT(1e10), new StudentT(4, 1000, 0.1), new StudentT(1.5, -5, 1e10),
         new GeneralizedExtremeValue(0, 1, 0), new GeneralizedExtremeValue(1000, 0.1, 0.2),
