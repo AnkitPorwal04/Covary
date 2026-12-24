@@ -304,6 +304,18 @@ public class NormalTests
         AssertShare(0.317311 * 0.317311, bothFar, Pairs);
     }
 
+    [Fact]
+    public void Sample_WhenDrawnOneAtATime_GivesTheFirstOfEachPair()
+    {
+        // both start from the same random points, and one draw uses only half of its point
+        var normal = Normal.FromStandardDeviation(3, 2);
+        var random = new Random(1);
+
+        var pairs = normal.Sample(new Random(1), 2000).Chunk(2);
+
+        Assert.All(pairs, pair => Assert.Equal(pair[0], normal.Sample(random), 1e-13));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

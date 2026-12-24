@@ -165,17 +165,16 @@ public sealed record Normal : IContinuousDistribution
 
     public double Sample(Random random)
     {
-        // radius * sin(angle) is a second one, which is not used
         var (radius, angle) = RandomPoint(random);
 
+        // this is z1. z2 = radius * sin(angle) is not used
         var z = radius * Math.Cos(angle);
 
         return Mean + StandardDeviation * z;
     }
 
     /// <summary>
-    /// Draws many values at once. For the same seed they are not those of as many calls of Sample(random), because each
-    /// random point gives two of them.
+    /// Draws many values, two from each random point, so a seed gives other values than calling Sample(random) as often.
     /// </summary>
     public double[] Sample(Random random, int count)
     {
