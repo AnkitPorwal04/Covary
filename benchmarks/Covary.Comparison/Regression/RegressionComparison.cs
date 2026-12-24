@@ -1,6 +1,6 @@
 using BenchmarkDotNet.Attributes;
 
-namespace Covary.Comparison;
+namespace Covary.Comparison.Regression;
 
 public class RegressionComparison : Comparison
 {

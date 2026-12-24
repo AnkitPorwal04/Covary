@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Running;
+using Covary.Comparison.Distributions;
 using Covary.Comparison.Libraries;
 
 namespace Covary.Comparison;

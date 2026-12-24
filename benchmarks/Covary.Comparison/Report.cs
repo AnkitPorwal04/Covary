@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
+using Covary.Comparison.LinearAlgebra;
 
 namespace Covary.Comparison;
 

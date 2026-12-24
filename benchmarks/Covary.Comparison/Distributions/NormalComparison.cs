@@ -1,6 +1,6 @@
 using BenchmarkDotNet.Attributes;
 
-namespace Covary.Comparison;
+namespace Covary.Comparison.Distributions;
 
 public class NormalComparison : Comparison
 {
