@@ -5,7 +5,7 @@ namespace Covary.GaussianProcesses.Kernels;
 
 /// <summary>
 /// A covariance function, which says how strongly the function values at two points vary together. A kernel of your own
-/// must give the same covariance when the points are swapped, which is not checked.
+/// must give the same covariance when the points are swapped, or Fit and Train throw.
 /// </summary>
 /// <remarks>
 /// A point is a list with one value for each input, such as an hour and a height. A kernel of your own reads x1[0] and

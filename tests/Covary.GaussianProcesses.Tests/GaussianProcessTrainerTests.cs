@@ -1,4 +1,5 @@
 using Covary.GaussianProcesses.Kernels;
+using Covary.GaussianProcesses.Tests.Kernels;
 using Covary.Numerics;
 using Covary.Numerics.Calculus;
 using Covary.Numerics.LinearAlgebra;
@@ -147,6 +148,20 @@ public class GaussianProcessTrainerTests
         var exception = Assert.Throws<CalculationException>(() => trainer.Train([10], [1], [good, broken]));
 
         Assert.StartsWith("y[0] minus the mean at x[0]", exception.Message);
+        Assert.Equal(0, optimizer.Initial.Length);
+    }
+
+    [Fact]
+    public void Train_WhenTheKernelOfALaterStartIsNotSymmetric_ThrowsBeforeTraining()
+    {
+        var optimizer = new FixedOptimizer();
+        var trainer = new GaussianProcessTrainer(optimizer);
+        var good = new GaussianProcess(new Rbf(1, 1), 0.1);
+        var broken = new GaussianProcess(new FunctionKernel((a, b) => Math.Exp(-(a - b))), 0.1);
+
+        var exception = Assert.Throws<CalculationException>(() => trainer.Train([0, 1], [1, 2], [good, broken]));
+
+        Assert.StartsWith("The covariance of x[1] and x[0]", exception.Message);
         Assert.Equal(0, optimizer.Initial.Length);
     }
 
