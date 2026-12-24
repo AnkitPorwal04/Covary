@@ -18,6 +18,12 @@ Run("git", "-C", main, "checkout", "--no-overlay", start, "--", "src");
 var times = new Dictionary<string, List<Dictionary<string, double>>> { [main] = [], [branch] = [] };
 
 Build(branch);
+foreach (var name in args)
+{
+    if (Run("dotnet", ProgramIn(branch), "--list", "flat", "--filter", FilterFor(name)) == "")
+        throw new ArgumentException($"No benchmark matches {name}");
+}
+
 try
 {
     Build(main);
@@ -62,8 +68,8 @@ Dictionary<string, double> Time(string folder)
 {
     string[] options = ["--inProcess", "--warmupCount", "1", "--iterationCount", "3", "--iterationTime", "50"];
     Run("dotnet", [
-        folder + "/benchmarks/Covary.Benchmarks/bin/Release/net10.0/Covary.Benchmarks.dll", .. options,
-        "--exporters", "briefjson", "--artifacts", results, "--filter", .. args.Select(name => $"*.{name}*")]);
+        ProgramIn(folder), .. options,
+        "--exporters", "briefjson", "--artifacts", results, "--filter", .. args.Select(FilterFor)]);
 
     if (!Directory.Exists(results)) throw new ArgumentException("No benchmark matches " + string.Join(" or ", args));
     var reports = Directory.GetFiles(results, "*.json", SearchOption.AllDirectories)
@@ -75,6 +81,11 @@ Dictionary<string, double> Time(string folder)
         benchmark => benchmark.GetProperty("FullName").GetString()!.Split('.', 4)[^1],
         benchmark => benchmark.GetProperty("Statistics").GetProperty("Min").GetDouble());
 }
+
+static string ProgramIn(string folder) =>
+    folder + "/benchmarks/Covary.Benchmarks/bin/Release/net10.0/Covary.Benchmarks.dll";
+
+static string FilterFor(string name) => $"*.{name}*";
 
 static void Build(string folder) =>
     Run("dotnet", "build", folder + "/benchmarks/Covary.Benchmarks", "-c", "Release");
