@@ -8,8 +8,9 @@ namespace Covary.Numerics.Distributions;
 /// ratio far above 1 suggests that the variances are not the same. Also called Fisher's or Snedecor's F.
 /// </summary>
 /// <remarks>
-/// For probabilities, about 12 digits are right, 11 at a million degrees of freedom and 7 at 1e16. If both are above
-/// two million, neither can be above 2e20.
+/// For probabilities, about 12 digits are right, 11 at a million degrees of freedom and 7 at 1e16. Below 0.2 degrees, a
+/// small probability is only right to about 13 decimal places. If both are above two million, neither can be above
+/// 2e20.
 /// </remarks>
 public sealed record FisherF : IContinuousDistribution
 {
