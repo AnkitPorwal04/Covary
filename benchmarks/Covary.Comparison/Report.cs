@@ -11,6 +11,8 @@ namespace Covary.Comparison;
 /// <summary>Turns what BenchmarkDotNet measured into a <see cref="ComparisonRun"/>, and that into a table.</summary>
 internal static class Report
 {
+    private const string Mkl = "MathNet.Numerics.MKL.Win";
+
     /// <summary>What is worked out and how large it is, without the library: "Cholesky, 512 rows".</summary>
     public static string RowName(BenchmarkCase benchmark) =>
         RowName(Work(benchmark), (int)Size(benchmark).Value!, SizeUnit(benchmark));
@@ -22,26 +24,33 @@ internal static class Report
     public static string LibraryName(BenchmarkCase benchmark) => $"{benchmark.Parameters[nameof(Comparison.Library)]}";
 
     /// <summary>Everything that was timed. A library that failed is not in its row.</summary>
-    public static ComparisonRun Read(IReadOnlyList<Summary> summaries)
+    public static ComparisonRun ToRun(IReadOnlyList<Summary> summaries)
     {
         var rows = summaries
             .SelectMany(summary => summary.Reports)
             .Where(report => report.ResultStatistics is not null)
             .GroupBy(report => RowName(report.BenchmarkCase));
 
+        var versions = new Dictionary<string, string>
+        {
+            ["Covary"] = Version("Covary.Numerics"),
+            ["Math.NET Numerics"] = Version("MathNet.Numerics"),
+            ["Tuna"] = Version("Tuna"),
+        };
+
+        // native code has no assembly to ask, so this is the version in the project file
+        if (Environment.GetEnvironmentVariable("COVARY_COMPARE_MKL") == "true") versions[Mkl] = "3.0.0";
+
+        var processor = summaries[0].HostEnvironmentInfo.Cpu.Value;
+
         return new ComparisonRun(
             DateOnly.FromDateTime(DateTime.Now),
-            summaries[0].HostEnvironmentInfo.Cpu.Value?.ProcessorName ?? "Unknown processor",
-            Environment.ProcessorCount,
+            processor?.ProcessorName ?? "Unknown processor",
+            processor?.PhysicalCoreCount ?? Environment.ProcessorCount,
             RuntimeInformation.OSDescription,
             RuntimeInformation.FrameworkDescription,
-            new Dictionary<string, string>
-            {
-                ["Covary"] = Version("Covary.Numerics"),
-                ["Math.NET Numerics"] = Version("MathNet.Numerics"),
-                ["Tuna"] = Version("Tuna"),
-            },
-            [.. rows.Select(ReadRow)]);
+            versions,
+            [.. rows.Select(ToRow)]);
     }
 
     /// <summary>The run in Markdown, with a row for each piece of work and a column for each library.</summary>
@@ -54,7 +63,10 @@ internal static class Report
         text.Append(CultureInfo.InvariantCulture, $"{run.Date:d MMMM yyyy}, {run.Processor} with {run.Cores} cores, ");
         text.AppendLine($"{run.System}, {run.Runtime}, {string.Join(", ", versions)}.").AppendLine();
         text.AppendLine("Each time is the median for one call, with the shortest and the longest in brackets.");
-        text.AppendLine("benchmarks/README.md says what is not equal.").AppendLine();
+        text.AppendLine("benchmarks/README.md says what is not equal.");
+        if (!run.Versions.ContainsKey(Mkl))
+            text.AppendLine("Math.NET runs its own C# code here. With MKL, a native library, it can be much faster.");
+        text.AppendLine();
 
         text.AppendLine($"| Work and size | {string.Join(" | ", libraries)} |");
         text.AppendLine($"| --- |{string.Concat(libraries.Select(_ => " ---: |"))}");
@@ -67,7 +79,7 @@ internal static class Report
         return text.ToString();
     }
 
-    private static ComparisonRow ReadRow(IEnumerable<BenchmarkReport> reports)
+    private static ComparisonRow ToRow(IEnumerable<BenchmarkReport> reports)
     {
         var benchmark = reports.First().BenchmarkCase;
         var times = reports.Select(report => new LibraryTime(

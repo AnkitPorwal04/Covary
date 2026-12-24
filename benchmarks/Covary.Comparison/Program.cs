@@ -47,7 +47,7 @@ if (args is not []) Agreement.Check(benchmarks.Except(failed));
 // a run has one time for each library and size, so it cannot hold two jobs
 if (benchmarks.DistinctBy(benchmark => benchmark.Job.DisplayInfo).Count() == 1)
 {
-    var run = Report.Read(summaries);
+    var run = Report.ToRun(summaries);
     Console.WriteLine();
     Console.WriteLine(Report.Table(run));
     if (args is [] && failed.Count == 0)
@@ -69,8 +69,9 @@ static string? FindProblem()
 {
     if (!File.Exists("Covary.slnx")) return "Run this from the top of the repository";
 
-    var (_, changes) = Git("status", "--porcelain", "--", "src", "benchmarks", $":!{resultsFile}");
-    if (changes != "") return $"Commit the changes in src and benchmarks first:\n{changes.TrimEnd()}";
+    var (_, changes) = Git(
+        "status", "--porcelain", "--", "src", "benchmarks", "Directory.Build.props", $":!{resultsFile}");
+    if (changes != "") return $"Commit these changes first:\n{changes.TrimEnd()}";
 
     var (exitCode, _) = Git("merge-base", "--is-ancestor", "HEAD", "origin/main");
     return exitCode == 0 ? null : "This commit is not on main. Run git fetch, and then time a commit of main";
