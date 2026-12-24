@@ -269,6 +269,17 @@ public class PolynomialTests
         AssertRoots([1.00001, 2], WithRoots(1, 1.00001, 1.00002, 2), 1e-5);
     }
 
+    [Theory]
+    [InlineData(new double[] { 99, 100 })]
+    [InlineData(new double[] { -101, -100 })]
+    [InlineData(new double[] { 1, 99, 100 })]
+    [InlineData(new double[] { 198, 199, 200 })] // 0.5% and 1% below 200
+    [InlineData(new double[] { 100, 100, 100, 101 })]
+    public void Roots_WhenOneIsOnePercentFromAnother_FindsEach(double[] factors)
+    {
+        AssertRoots([.. factors.Distinct()], WithRoots(factors), 1e-6);
+    }
+
     [Fact]
     public void Roots_WhenTwoPolynomialsAreMultiplied_FindsTheRootsOfBoth()
     {
@@ -323,6 +334,9 @@ public class PolynomialTests
 
         // 1.025 would be missing. 1% below 1 the curve is clear, and only 1% above is it hidden
         Assert.Throws<CalculationException>(() => WithRoots(1, 1, 1, 1, 1, 1.025, 1.075).Roots());
+
+        // 1.0125 would be missing. The curve is clear at 1.005 and hidden again at 1.01
+        Assert.Throws<CalculationException>(() => WithRoots(1, 1, 1, 1, 1, 1.0125).Roots());
     }
 
     [Fact]

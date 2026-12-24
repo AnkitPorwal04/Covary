@@ -153,7 +153,11 @@ public sealed class Polynomial
         var (zeros, rest) = ScaledForRoots().WithoutZeros();
 
         var found = rest.UncheckedRoots();
-        foreach (var root in found) rest.CheckDigits(root);
+        for (var i = 0; i < found.Length; i++)
+        {
+            rest.CheckDigits(found[i], i > 0 ? found[i - 1] : double.NegativeInfinity);
+            rest.CheckDigits(found[i], i < found.Length - 1 ? found[i + 1] : double.PositiveInfinity);
+        }
 
         // where rounding hides the curve all the way from one to the next, they are one root
         var others = found.Where((root, i) => i == 0 || rest.SignAt((found[i - 1] + root) / 2) != 0);
@@ -296,12 +300,17 @@ public sealed class Polynomial
         return 2 * r + 1;
     }
 
-    /// <summary>Throws if rounding could change a root by more than 1%.</summary>
-    private void CheckDigits(double root)
+    /// <summary>Throws if rounding could move a root by more than 1% towards its neighbour.</summary>
+    private void CheckDigits(double root, double neighbour)
     {
-        // 1% to each side the curve has to be clearly off the axis. If it is not, the root could be further away than
+        // 1% to that side the curve has to be clearly off the axis. If it is not, the root could be further away than
         // that, and so could others that it hides
-        if (SignAt(0.99 * root) != 0 && SignAt(1.01 * root) != 0) return;
+        var onePercent = 0.01 * Math.Abs(root);
+        if (SignAt(root + Math.CopySign(onePercent, neighbour - root)) != 0) return;
+
+        // from 100, 1% to the left is 99, which can be a root as well. Then halfway between them will do
+        var halfway = (root + neighbour) / 2;
+        if (Math.Abs(halfway - root) < onePercent && SignAt(halfway) != 0) return;
 
         throw new CalculationException(
             $"Rounding could change the root near {root:G2} by more than 1%, and hide others close to it. The degree " +
