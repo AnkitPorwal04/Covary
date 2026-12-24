@@ -63,13 +63,19 @@ public static class Bootstrap
             estimates[i] = estimate;
         }
 
+        // the same values in another order can give a mean that differs in the last digits, by about 1e-16 of its size
+        // mean - 1000 is small, but has the rounding of 1000. Only the statistic knows that size, so also allow 1e-10
+        // of the spread. Only of the middle half, as a resample that barely varies can give a mean / deviation of 1e15
+        var spread = estimates.Quantile(0.75) - estimates.Quantile(0.25);
+        var rounding = 1e-14 * Math.Abs(ofSample) + 1e-10 * spread;
+
         // the percentile method takes the middle 95% of the estimates, which leaves out 2.5% on each side
         // but a standard deviation tends to be smaller in a resample than in its sample. The sample came from the
         // population in the same way, so the true value is probably higher still
         // Efron (1981) measures that bias on the scale of a normal, by the share of the estimates below the sample, and
         // moves both ends by twice as much: once for the resamples and once for the sample
-        var below = estimates.Count(estimate => estimate < ofSample);
-        var equal = estimates.Count(estimate => estimate == ofSample);
+        var below = estimates.Count(estimate => estimate < ofSample - rounding);
+        var equal = estimates.Count(estimate => Math.Abs(estimate - ofSample) <= rounding);
         var share = (below + equal / 2.0) / resamples;
         if (share is 0 or 1)
             throw new CalculationException(
