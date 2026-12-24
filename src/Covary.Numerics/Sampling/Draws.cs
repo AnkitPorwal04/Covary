@@ -10,8 +10,9 @@ namespace Covary.Numerics.Sampling;
 /// <see cref="Metropolis"/>. Ask about them with a function of one draw, such as p => p[0] - p[1].
 /// </summary>
 /// <remarks>
-/// An answer that the draws are too few for is an error. An answer that is given can still be wrong: nothing here can
-/// show a peak of the density that no chain has found, or that a prior leaves no posterior at all.
+/// An answer that the draws are too few for is an error, except for a Probability near 0 or 1. An answer that is given
+/// can still be wrong: nothing here can show a peak of the density that no chain has found, or that a prior leaves no
+/// posterior at all.
 /// <para>
 /// If more draws do not help, look at the slow unknowns. Where two of them move together, or a standard deviation comes
 /// close to 0, write the model in another way.
@@ -86,7 +87,13 @@ public sealed class Draws
         return quantile;
     }
 
-    /// <summary>How likely a condition is, such as draws.Probability(p => p[0] > p[1]).</summary>
+    /// <summary>
+    /// How likely a condition is: the share of the draws that meet it, such as draws.Probability(p => p[0] > p[1]). So
+    /// 0 means that no draw did, and not that it is impossible, and 1 means that every draw did.
+    /// </summary>
+    /// <remarks>
+    /// If none of n independent draws met it, it is probably rarer than 3 in n.
+    /// </remarks>
     /// <inheritdoc cref="Mean" path="/exception" />
     public double Probability(Func<Vector<double>, bool> condition)
     {
