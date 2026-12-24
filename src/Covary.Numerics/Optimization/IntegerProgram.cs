@@ -28,9 +28,10 @@ public sealed class IntegerProgram
 
     /// <summary>The inputs that give the lowest or highest value. Those that must be whole are so exactly.</summary>
     /// <remarks>
-    /// A limit holds to within rounding, so 3 is allowed if upper is 0.3 / 0.1. A sum with factors or inputs that are
-    /// not whole may miss its limit by up to 1e-9 of its terms, as in a <see cref="LinearProgram"/>. If several
-    /// positions are equally good, this is one of them.
+    /// An input keeps its limits to within rounding, so 3 is allowed if upper is 0.3 / 0.1. A sum may miss its limit by
+    /// up to 1e-9 of its terms, as in a <see cref="LinearProgram"/>. If its factors and inputs are whole and its terms
+    /// stay below 2^53, that is at most 1e-6, or the last digits of a larger limit. If several positions are equally
+    /// good, this is one of them.
     /// </remarks>
     public Vector<double> Position { get; }
 

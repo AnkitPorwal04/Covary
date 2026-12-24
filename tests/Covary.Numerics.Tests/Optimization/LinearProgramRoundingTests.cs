@@ -297,6 +297,18 @@ public class LinearProgramRoundingTests
     }
 
     [Fact]
+    public void Minimize_WhenRoundingLooksLikeAConflict_DoesNotSayThatThereIsOne()
+    {
+        // (28, 24) keeps all three, but the constraints are nearly parallel, and rounding hides it
+        var error = Assert.Throws<CalculationException>(() => LinearProgram.Minimize(
+            [1, 0],
+            [AtLeast([240, -280], 0), AtLeast([-210, 245], 0), Exactly([257, -300], -4)],
+            lower: [0, 0]));
+
+        Assert.Contains("rounding became too large", error.Message);
+    }
+
+    [Fact]
     public void Minimize_WhenOneRowHasTinyAndHugeFactors_ThrowsRatherThanBreakALimit()
     {
         // -4089.964 by exact fractions. The table loses it, and its position breaks the second row by 1e-6

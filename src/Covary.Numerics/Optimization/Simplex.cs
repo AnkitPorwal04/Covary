@@ -243,6 +243,8 @@ internal sealed class Simplex
                 total += Math.Abs(weights[i] * _table.Rows[i, j]);
             }
 
+            // where terms of 7000 add up to -4, their rounding can look like a conflict
+            size += total * Math.Abs(_table.Values[j]);
             if (Math.Abs(factor) <= SimplexTable.RoundedZero * total) continue;
             var limit = factor * (factor > 0 ? _table.High : _table.Low)[j];
             (most, size) = (most + limit, size + Math.Abs(limit));

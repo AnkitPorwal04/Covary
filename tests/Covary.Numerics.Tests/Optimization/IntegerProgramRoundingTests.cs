@@ -274,6 +274,29 @@ public class IntegerProgramRoundingTests
         Assert.Equal(120000, program.Value);
     }
 
+    [Fact]
+    public void Minimize_WhenRoundingHidesABranch_ThrowsRatherThanMissTheAnswer()
+    {
+        // (30, 23) keeps both limits
+        AssertFails("rounding became too large", () => IntegerProgram.Minimize(
+            [1, 0], [AtMost([2721, -3549], 3), Exactly([-1505, 1963], -1)], lower: [0, 0]));
+
+        // (1, 7, 1) is worth -41. Without its branch, (0, 0, 0) and 0 looked like the best
+        AssertFails("rounding became too large", () => IntegerProgram.Minimize(
+            [9, -7, -1],
+            [
+                AtMost([-161705, 24672, -10999], 100000),
+                AtMost([26222, -16630, 90188], 0),
+                AtMost([-52444, 33260, -180376], 0),
+                AtMost([52444, -33260, 180376], 1),
+                AtLeast([26221, -16631, 90187], -10),
+                AtLeast([78665, -49891, 270565], -100007),
+                AtMost([-26221, 16630, -90189], 0)
+            ],
+            lower: [0, 0, 0],
+            upper: [7, 7, 7]));
+    }
+
     private static void AssertFails(string reason, Func<IntegerProgram> solve) =>
         Assert.Contains(reason, Assert.Throws<CalculationException>(solve).Message);
 
