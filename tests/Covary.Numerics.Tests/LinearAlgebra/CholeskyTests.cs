@@ -514,7 +514,7 @@ public class CholeskyTests
 
         // the inverse of the inverse starts with the 1 of a again. Two inverses lose 8 digits each, so a few are left
         Assert.Equal(1, Cholesky<double>.Factorize(inverse).Inverse()[0, 0], 0.02);
-        Assert.Equal(7, PivotedCholesky<double>.Factorize(inverse, 1e-3).Rank);
+        Assert.Equal(7, PivotedCholesky<double>.Factorize((inverse + inverse.Transpose()) / 2, 1e-3).Rank);
         Assert.Equal(inverse.Trace(), SymmetricEigen<double>.Factorize(inverse).Values.AsSpan().ToArray().Sum(), 1);
         Assert.Equal(7, new MultivariateNormal(new Vector<double>(7), inverse).Mean.Length);
     }

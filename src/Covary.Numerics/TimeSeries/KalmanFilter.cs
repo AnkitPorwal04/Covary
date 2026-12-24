@@ -259,7 +259,7 @@ public sealed class KalmanFilter
         CheckFinite(covariance, name);
         CheckSymmetric(covariance, name);
 
-        // this throws if no values can vary like that
-        _ = new MultivariateNormal(new double[size], covariance);
+        // this throws if no values can vary like that. The halves may differ by rounding, so judge the lower one
+        _ = new MultivariateNormal(new double[size], Matrix<double>.CreateSymmetric(size, (i, j) => covariance[i, j]));
     }
 }

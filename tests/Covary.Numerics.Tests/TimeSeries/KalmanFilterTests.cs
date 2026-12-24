@@ -225,6 +225,20 @@ public class KalmanFilterTests
     }
 
     [Fact]
+    public void Filter_WhenTheHalvesOfACovarianceDifferALittle_AcceptsIt()
+    {
+        // more than an inverse loses to rounding, but it moves these answers by no more than 1e-6
+        var covariance = Matrix<double>.From([[1, 0.5 + 1e-6], [0.5, 1]]);
+        var filter = new KalmanFilter([0, 0], covariance);
+
+        filter.Predict(Matrix<double>.Identity(2), covariance);
+        filter.Update([1, 1], Matrix<double>.Identity(2), covariance);
+
+        // the state has twice the covariance of the error, so it takes over two thirds
+        AssertClose([2 / 3.0, 2 / 3.0], filter.Mean, 1e-6);
+    }
+
+    [Fact]
     public void NormalizedInnovationSquared_WhenNothingWasRead_IsNaNAndNotAPerfectZero()
     {
         var level = new KalmanFilter([5], One);
