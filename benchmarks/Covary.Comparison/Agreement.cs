@@ -10,7 +10,7 @@ namespace Covary.Comparison;
 /// </summary>
 internal static class Agreement
 {
-    // rounding stays well below it at the sizes used here, and a wrong method is far above it
+    // the largest difference allowed, as a share. Rounding stays well below it, and a wrong method is far above it
     private const double Tolerance = 1e-9;
 
     public static void Check(IEnumerable<BenchmarkCase> benchmarks)
@@ -20,13 +20,21 @@ internal static class Agreement
             var method = row.First().Descriptor.WorkloadMethod.Name;
             var isProbability = method == nameof(NormalComparison.Probabilities);
             var answers = row.Select(Run).ToList();
+            var first = answers[0];
             foreach (var answer in answers)
             {
+                if (answer.Numbers.Length != first.Numbers.Length)
+                    throw new InvalidOperationException(
+                        $"{row.Key}: {answer.Library} gives {answer.Numbers.Length} numbers, "
+                        + $"and {first.Library} {first.Numbers.Length}");
+
                 if (method == nameof(NormalComparison.Samples)) CheckSamples(answer);
-                else CheckSame(row.Key, answer, answers[0], isProbability);
+                else CheckSame(row.Key, answer, first, isProbability);
             }
 
-            Console.WriteLine($"The answers agree: {row.Key}");
+            // a filter can leave one library
+            var result = answers.Count > 1 ? "The answers agree" : "Nothing to compare with";
+            Console.WriteLine($"{result}: {row.Key}");
         }
     }
 
@@ -50,12 +58,7 @@ internal static class Agreement
 
     private static void CheckSame(string name, Answer answer, Answer first, bool isProbability)
     {
-        if (answer.Numbers.Length != first.Numbers.Length)
-            throw new InvalidOperationException(
-                $"{name}: {answer.Library} gives {answer.Numbers.Length} numbers, "
-                + $"and {first.Library} {first.Numbers.Length}");
-
-        // an entry of a matrix that should be 0 is only rounding error, so compare it with the largest one
+        // an entry that should be 0 holds only rounding error, so measure the difference against the largest entry
         // a probability of 1e-9 is an answer of its own
         var largest = first.Numbers.Max(Math.Abs);
         for (var i = 0; i < first.Numbers.Length; i++)
