@@ -28,6 +28,8 @@ public sealed class BayesianLinearRegression
     // to a variance
     private const double Negligible = 30;
 
+    private readonly Matrix<double> _x;
+    private readonly Vector<double> _y;
     private readonly Vector<double> _meanX;
     private readonly double _meanY;
     private readonly Normal[] _priors;
@@ -47,6 +49,8 @@ public sealed class BayesianLinearRegression
     private readonly double[] _probabilities;
 
     private BayesianLinearRegression(
+        Matrix<double> x,
+        Vector<double> y,
         Vector<double> meanX,
         double meanY,
         Normal[] priors,
@@ -54,6 +58,8 @@ public sealed class BayesianLinearRegression
         Vector<double> along,
         Vector<double> rest)
     {
+        _x = x;
+        _y = y;
         _meanX = meanX;
         _meanY = meanY;
         _priors = priors;
@@ -138,17 +144,24 @@ public sealed class BayesianLinearRegression
         CheckFinite(x, nameof(x));
         CheckFinite(y, nameof(y));
 
+        var copy = Matrix<double>.Create(x.Rows, x.Columns, (i, j) => x[i, j]);
+
+        return TryFit(copy, Vector<double>.From(y), [.. slopes]) ?? throw new CalculationException(
+            "A line passes through every point, to within rounding, so nothing shows the size of the noise");
+    }
+
+    /// <summary>The fit, or null where a line passes through every point.</summary>
+    private static BayesianLinearRegression? TryFit(Matrix<double> x, Vector<double> y, Normal[] priors)
+    {
         // measured from the means of x and y, the height of the line drops out, as in LinearRegression
         // write each slope as mean + deviation * w, where w is a standard normal before the points. Then
         //   abovePrior = y - x * mean = (x * deviation) * w + noise
-        Normal[] priors = [.. slopes];
-        var values = Vector<double>.From(y);
         var meanX = Vector<double>.Create(x.Columns, j => x.Column(j).AsSpan().Mean());
-        var meanY = y.Mean();
+        var meanY = y.AsSpan().Mean();
         var centeredX = Matrix<double>.Create(x.Rows, x.Columns, (i, j) => x[i, j] - meanX[j]);
         var scaledX = Matrix<double>.Create(x.Rows, x.Columns, (i, j) => centeredX[i, j] * priors[j].StandardDeviation);
         var priorLine = centeredX * Vector<double>.Create(x.Columns, j => priors[j].Mean);
-        var abovePrior = Vector<double>.Create(y.Length, i => values[i] - meanY - priorLine[i]);
+        var abovePrior = Vector<double>.Create(y.Length, i => y[i] - meanY - priorLine[i]);
 
         // with x * deviation = U * S * V^T, V^T * w is standard normal too. So each column of U asks about one number:
         //   along_k = S_k * (V^T * w)_k + noise
@@ -166,12 +179,11 @@ public sealed class BayesianLinearRegression
 
         // the rest comes from numbers of this size. If it is only their rounding, the points are on a line
         var size = Enumerable.Range(0, y.Length)
-            .Max(i => Math.Abs(meanY) + Math.Abs(values[i]) + Math.Abs(priorLine[i]));
-        if (Rounding.IsOnlyRounding(rest.Norm / Math.Sqrt(y.Length), size))
-            throw new CalculationException(
-                "A line passes through every point, to within rounding, so nothing shows the size of the noise");
+            .Max(i => Math.Abs(meanY) + Math.Abs(y[i]) + Math.Abs(priorLine[i]));
+        if (Rounding.IsOnlyRounding(rest.Norm / Math.Sqrt(y.Length), size)) return null;
 
-        return new BayesianLinearRegression(meanX, meanY, priors, (u, svd.Values, svd.RightVectors), along, rest);
+        return new BayesianLinearRegression(
+            x, y, meanX, meanY, priors, (u, svd.Values, svd.RightVectors), along, rest);
     }
 
     /// <summary>What is known about the slope of an input. Inputs are counted from 0.</summary>
@@ -231,60 +243,98 @@ public sealed class BayesianLinearRegression
         //   free_i = 1 - 1 / n - sum_k(U_ik^2 * (1 - doubt_k))
         var points = _rest.Length;
         var squares = _u.PointwiseMultiply(_u);
-        var freeWithoutDoubt = Vector<double>.Create(points, i =>
-        {
-            var free = 1 - 1.0 / points - squares.Row(i).ToArray().Sum();
-
-            // a point that alone decides a slope, such as the only one of its month, has 0 here, but for rounding
-            return free < 1e-13 ? 0 : free;
-        });
-
-        // such a point has nothing left either
-        var rest = Vector<double>.Create(points, i => freeWithoutDoubt[i] == 0 ? 0 : _rest[i]);
+        var freeWithoutDoubt = Vector<double>.Create(
+            points, i => 1 - 1.0 / points - squares.Row(i).ToArray().Sum());
 
         // the closest line to the others leaves that much less
-        var smallestRest = Enumerable.Range(0, points).Min(i =>
-            _squaredRest - (freeWithoutDoubt[i] == 0 ? 0 : _rest[i] * _rest[i] / freeWithoutDoubt[i]));
-        if (smallestRest < 1e-12 * _squaredRest)
-            throw new CalculationException(
-                "Without one of the points, a line passes through all the others, to within rounding, so nothing " +
-                "shows the size of their noise");
+        var restOfOthers = Vector<double>.Create(
+            points, i => _squaredRest - _rest[i] * _rest[i] / freeWithoutDoubt[i]);
 
-        // with a point less, a large noise fades more slowly, by one power of the noise
-        var highest = _noises[^1] * Math.Exp(Negligible / (points - 1 - _s.Length));
+        // if a point nearly decides a slope alone, or is far off the line, one of these is a small difference of large
+        // numbers and has lost its digits. The same density from a fit of the others keeps them, but takes longer
+        // the leverages add up to 1 + the number of inputs, so among many points only a few need it
+        const double small = 1e-3;
+        bool KeepsDigits(int i) => freeWithoutDoubt[i] > small && restOfOthers[i] > small * _squaredRest;
+        var logDensities = Vector<double>.Create(points, i => KeepsDigits(i) ? 0 : LogDensityFromOthers(i));
+        int[] quick = [.. Enumerable.Range(0, points).Where(KeepsDigits)];
+        if (quick.Length == 0) return logDensities;
+
+        // a noise can be likely for the others and not for all points, because y_i misses their line by far too much
+        // so leave one out only if it is unlikely even for the largest miss. By Cauchy-Schwarz, in deviations of y_i:
+        //   miss_i <= (|rest_i| + |U_i| * |along * doubt|) / root(free_i) / noise
+        var largestRest = Math.Sqrt(quick.Max(i => _rest[i] * _rest[i] / freeWithoutDoubt[i]));
+        var largestPull = Math.Sqrt(quick.Max(i => (1 - freeWithoutDoubt[i]) / freeWithoutDoubt[i]));
+        double LogWithoutMiss(double noise) => LogDensityOfPoints(noise) + Math.Log(noise);
+        double LargestMiss(double noise)
+        {
+            var pulled = Vector<double>.Create(_s.Length, k => _along[k] * Doubt(k, noise));
+
+            return (largestRest + largestPull * pulled.Norm) / noise;
+        }
+
+        var noises = Noises(points - 1, quick.Min(i => restOfOthers[i]), HighestNoise());
+        var least = noises.Max(LogWithoutMiss) - Negligible + Math.Log(small) / 2;
 
         // the density of all points is that of the others, times that of y_i given the others. So divide, and
         // integrate over the noise
         var logOthers = Enumerable.Repeat(double.NegativeInfinity, points).ToArray();
-        foreach (var noise in Noises(points - 1, smallestRest, highest))
+        foreach (var noise in noises)
         {
+            if (LogWithoutMiss(noise) + LargestMiss(noise) * LargestMiss(noise) / 2 < least) continue;
+
             var doubts = Vector<double>.Create(_s.Length, k => Doubt(k, noise));
-            var residuals = rest + _u * _along.PointwiseMultiply(doubts);
+            var residuals = _rest + _u * _along.PointwiseMultiply(doubts);
             var free = freeWithoutDoubt + squares * doubts;
             var logAll = LogDensityOfPoints(noise);
-            for (var i = 0; i < points; i++)
+            foreach (var i in quick)
             {
                 var miss = Normal.FromVariance(0, noise * noise / free[i]);
                 logOthers[i] = LogOfSum(logOthers[i], logAll - miss.LogDensity(residuals[i] / free[i]));
             }
         }
 
-        return Vector<double>.Create(points, i => LogEvidence - logOthers[i] - Math.Log(StepOfLogNoise));
+        foreach (var i in quick) logDensities[i] = LogEvidence - logOthers[i] - Math.Log(StepOfLogNoise);
+
+        return logDensities;
+    }
+
+    /// <summary>The log of the density that a fit of the other points gives to y_i.</summary>
+    private double LogDensityFromOthers(int i)
+    {
+        var others = TryFit(
+            Matrix<double>.Create(_x.Rows - 1, _x.Columns, (row, j) => _x[row < i ? row : row + 1, j]),
+            Vector<double>.Create(_y.Length - 1, row => _y[row < i ? row : row + 1]),
+            _priors) ?? throw new CalculationException(
+                $"Without point {i}, counted from 0, a line passes through all the others, to within rounding, so " +
+                "nothing shows the size of their noise");
+
+        // a y_i far from the line needs a noise that the others call very unlikely, so leave none out
+        var noises = Noises(others._y.Length, others._squaredRest, HighestNoise());
+        var logs = noises.Select(others.LogDensityOfPoints).ToArray();
+        var predictions = others.ForEachNoise(
+            noises, others.FromMean(_x.Row(i)), others._meanY, noiseShare: 1 + 1.0 / others._y.Length);
+        var withPoint = logs.Zip(predictions, (log, prediction) => log + prediction.LogDensity(_y[i]));
+
+        return withPoint.Aggregate(LogOfSum) - logs.Aggregate(LogOfSum);
     }
 
     /// <summary>
     /// The distribution of height + sum_j(weight_j * slope_j), plus an independent error with this share of the
     /// variance of the noise.
     /// </summary>
-    private NormalMixture Posterior(Vector<double> weights, double height, double noiseShare)
+    private NormalMixture Posterior(Vector<double> weights, double height, double noiseShare) =>
+        // for one size of the noise the sum is normal. The size is unknown, so mix them
+        new(_probabilities, ForEachNoise(_noises, weights, height, noiseShare));
+
+    /// <summary>That distribution for each size of the noise, if it were known.</summary>
+    private Normal[] ForEachNoise(double[] noises, Vector<double> weights, double height, double noiseShare)
     {
         // slope = mean + deviation * w and w = V * (V^T * w), so the sum is a combination of the independent V^T * w
         var scaled = Vector<double>.Create(_priors.Length, j => weights[j] * _priors[j].StandardDeviation);
         var combination = _v.Transpose() * scaled;
         var priorMean = height + Enumerable.Range(0, _priors.Length).Sum(j => weights[j] * _priors[j].Mean);
 
-        // for one size of the noise each of them is normal, and so is the sum. The size is unknown, so mix them
-        return new NormalMixture(_probabilities, [.. _noises.Select(noise =>
+        return [.. noises.Select(noise =>
         {
             var (mean, variance) = (priorMean, noiseShare * noise * noise);
             for (var k = 0; k < combination.Length; k++)
@@ -298,7 +348,7 @@ public sealed class BayesianLinearRegression
             }
 
             return Normal.FromVariance(mean, variance);
-        })]);
+        })];
     }
 
     /// <summary>The variance that number k still has after the points, of the 1 it had before.</summary>
@@ -344,7 +394,8 @@ public sealed class BayesianLinearRegression
         // because it falls more slowly at first
         var all = Math.Sqrt(Math.Max(_s[0] * _s[0], _squaredRest + _along.SquaredNorm));
 
-        return all * Math.Exp(1 + Negligible / (_rest.Length - 3));
+        // LeaveOneOut can come down to three points, where the variance is infinite, and only the density counts
+        return all * Math.Exp(1 + Negligible / Math.Max(_rest.Length - 3, 1));
     }
 
     private double Average(Func<double, double> value) =>
