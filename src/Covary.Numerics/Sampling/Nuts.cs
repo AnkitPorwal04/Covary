@@ -67,8 +67,8 @@ public static class Nuts
     /// </example>
     /// <exception cref="CalculationException">
     /// The gradient does not fit the values, or one of them is not finite, or logDensity throws one of these or an
-    /// ArgumentException. The message names the point. The warm-up may try values that are far out, so there such
-    /// a point counts as a density of 0 instead.
+    /// ArgumentException. The message names the point. In the warm-up, which may try values that are far out, such a
+    /// point counts as a density of 0 instead.
     /// </exception>
     public static Draws Sample(
         Func<Vector<double>, Evaluation<double>> logDensity,

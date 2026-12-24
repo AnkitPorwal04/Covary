@@ -113,4 +113,22 @@ public class HamiltonianPathTests
 
         Assert.Equal(isCutShort, path.WasCutShort);
     }
+
+    [Fact]
+    public void Next_WhenAPathTurnsBackAtItsLastDoubling_IsNotCutShort()
+    {
+        // 1,023 steps of 0.004 cover a time of 4.1, and the ball turns back after about pi
+        var steps = 0;
+        var path = new HamiltonianPath(
+            x =>
+            {
+                steps++;
+                return new Evaluation<double>(-x.Dot(x) / 2, -x);
+            },
+            Matrix<double>.Identity(2), stepSize: 0.004, new Random(3));
+
+        path.Next([1, 0], new Evaluation<double>(-0.5, [-1, 0]));
+
+        Assert.Equal((1023, false), (steps, path.WasCutShort));
+    }
 }

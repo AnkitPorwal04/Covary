@@ -220,7 +220,7 @@ public class NutsTests
             [10, 5, .. Errors],
             new Random(1),
             lower: SpreadAboveZero,
-            targetAcceptance: 0.99);
+            targetAcceptance: 0.95);
 
         var error = Assert.Throws<CalculationException>(() => draws.Mean(p => p[0]));
         Assert.Contains("diverged. Among them p[1] is most unusual: near", error.Message);
@@ -240,6 +240,7 @@ public class NutsTests
 
         var error = Assert.Throws<CalculationException>(() => HalfNormal(0.8).Mean(p => p[0]));
         Assert.Contains("Try a higher targetAcceptance, such as 0.99", error.Message);
+        Assert.Contains("give it a lower or an upper limit", error.Message);
 
         // the mean is root(2 / pi)
         Assert.Equal(0.798, HalfNormal(0.99).Mean(p => p[0]), 0.05);
@@ -432,7 +433,7 @@ public class NutsTests
 
                 return new Evaluation<double>(value, gradient);
             },
-            [0, 0], [1, 1], new Random(1), 1_000, targetAcceptance: 0.99);
+            [0, 0], [1, 1], new Random(1), 1_000);
 
         Assert.NotEqual(0, failures);
         Assert.InRange(draws.EffectiveDraws(p => p[0]), 400, 8_000);

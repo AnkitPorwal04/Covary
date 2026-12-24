@@ -216,9 +216,9 @@ public sealed class Draws
     {
         if (_diverged.Contains(true))
             throw new CalculationException(
-                $"{Divergences()}. Try a higher targetAcceptance, such as 0.99. If steps still diverge, write the " +
-                "model in another way: where a standard deviation is close to 0, each value as mean + deviation * z, " +
-                "with z as the unknown");
+                $"{Divergences()}. Try a higher targetAcceptance, such as 0.99. If a value cannot go past a point, " +
+                "give it a lower or an upper limit. If a standard deviation is close to 0, write each value as " +
+                "mean + deviation * z, with z as the unknown");
 
         var worst = Enumerable.Range(0, _unknowns.Value.Length).MinBy(i => _unknowns.Value[i].EffectiveDraws);
         Check($"No answer can be trusted yet, because p[{worst}]", _unknowns.Value[worst].EffectiveDraws, DrawsForMean);
@@ -231,8 +231,7 @@ public sealed class Draws
         var times = effective < RoughCount ? 5 : Math.Ceiling(1.5 * needed / effective);
         throw new CalculationException(
             $"{name} has not settled: {Count} draws are worth only {effective:F0} independent ones, and {needed:F0} " +
-            $"are needed. Try drawsPerChain: {times * _chains[0].Rows}. If that does not help, print the draws to " +
-            "see which unknowns are slow");
+            $"are needed. Try drawsPerChain: {times * _chains[0].Rows}, and then a longer warmUpPerChain");
     }
 
     // each call gets a copy of the draw, so it can change it
