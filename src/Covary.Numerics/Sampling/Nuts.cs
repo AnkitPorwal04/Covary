@@ -181,10 +181,9 @@ public static class Nuts
         var firstSteps = start.FirstSteps(y);
         for (var i = 0; i < y.Length; i++)
         {
-            // a short distance can drown in rounding, and a long one can step over the whole peak. A right gradient
-            // nearly always fits at one of these, and a wrong one at none
-            if (Fits(1e-5, out _, out _) || Fits(1e-3, out _, out _) || Fits(0.1, out var derivative, out var estimate))
-                continue;
+            // a very short distance can drown in rounding, so try a longer one too. An even longer one could step over
+            // the whole peak, where a wrong gradient can fit by chance
+            if (Fits(1e-5, out _, out _) || Fits(1e-3, out var derivative, out var estimate)) continue;
 
             throw new CalculationException(
                 $"The gradient by p[{i}] is {derivative:G4} at p = {limits.FromFree(y)}, but the values nearby " +

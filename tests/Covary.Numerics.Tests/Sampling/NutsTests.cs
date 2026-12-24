@@ -307,18 +307,25 @@ public class NutsTests
     [Fact]
     public void Sample_WhenAPeriodIsAddedToATimeInSeconds_AcceptsItsGradient()
     {
-        // something that comes back every day. Next to 1.7e9 a tiny change of the period is rounded away
-        double[] times = [.. Enumerable.Range(0, 20).Select(day => 1.7e9 + 86400.0 * day + Math.Sin(day))];
-        var logDensity = WithGradient(p =>
+        // something that comes back every day, 1 second early or late. Next to 1.7e9 a tiny change of the period is
+        // rounded away
+        static Evaluation<double> LogDensity(Vector<double> p)
         {
-            Variable sum = 0;
-            for (var day = 0; day < times.Length; day++) sum += Variable.Pow(times[day] - (p[0] + day * p[1]), 2);
-            return -sum / 2;
-        });
+            double value = 0, byTime = 0, byPeriod = 0;
+            for (var day = -10; day <= 10; day++)
+            {
+                var error = 1.7e9 + 86400.0 * day + Math.Sin(day) - (p[0] + day * p[1]);
+                value -= error * error / 2;
+                byTime += error;
+                byPeriod += day * error;
+            }
+
+            return new(value, [byTime, byPeriod]);
+        }
 
         for (var seed = 1; seed <= 5; seed++)
         {
-            var draws = Nuts.Sample(logDensity, [1.7e9, 86400], [1, 0.01], new Random(seed), 100);
+            var draws = Nuts.Sample(LogDensity, [1.7e9, 86400], [1, 0.01], new Random(seed), 100);
             Assert.Equal(400, draws.Values(p => p[1]).Length);
         }
     }
@@ -424,6 +431,21 @@ public class NutsTests
 
         Assert.Equal(400, Draw(1).Values(p => p[0]).Length);
         Assert.Throws<CalculationException>(() => Draw(-1));
+    }
+
+    [Theory]
+    [InlineData(0.97)]
+    [InlineData(1.03)]
+    [InlineData(-1)]
+    public void Sample_WhenTheSpreadIsFarWiderThanThePeak_StillRefusesAWrongGradient(double factor)
+    {
+        // a Student's t of width 1. Two points on the two sides of its peak can fit a wrong gradient by chance
+        for (var seed = 1; seed <= 200; seed++)
+        {
+            Assert.Throws<CalculationException>(() => Nuts.Sample(
+                p => new(-2 * Math.Log(1 + p[0] * p[0] / 3), [factor * -4 * p[0] / (3 + p[0] * p[0])]),
+                [0], [seed % 2 == 0 ? 10 : 1000], new Random(seed), 100));
+        }
     }
 
     [Fact]
