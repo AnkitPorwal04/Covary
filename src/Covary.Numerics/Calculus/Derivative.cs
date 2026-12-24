@@ -26,7 +26,7 @@ public static class Derivative
     /// </param>
     /// <remarks>
     /// Detail finer than about an eighth of largestStep can be missed. A slope close to 0 keeps fewer digits, and is
-    /// given as 0 if f changes by less than about 2e-15 of its value.
+    /// given as 0 if f changes by less than about 2e-15 of its value, or is flatter at x than a parabola.
     /// <para>
     /// Calculate f in double, and without large numbers that cancel: rounding can hide the slope of a float, or of
     /// 1e9 + sin(x) - 1e9. This usually throws, but the estimates can agree by accident, and then the slope is wrong
@@ -54,7 +54,10 @@ public static class Derivative
         // from both sides. For |x| at 0 it is -1 from the left and 1 from the right, so there is no derivative
         // tiny steps lose digits, as sin(1 + 1e-10) and sin(1) share their first 10. Extrapolate from longer ones
         var valueAtX = f.FiniteValueAt(x);
+        var roundingError = Rounding.MachineEpsilon<double>() * Math.Abs(valueAtX);
         var largestChange = 0.0; // the furthest that any value of f has been from f(x)
+        var steepest = new double[MostSteps]; // the steeper side at each step, before extrapolation
+        var lastVisible = 0; // the shortest step where f moved by clearly more than its rounding error
         double[] left = [];
         double[] right = [];
 
@@ -66,7 +69,10 @@ public static class Derivative
 
             var changeLeft = valueAtX - f.FiniteValueAt(x - step, OutsideHint);
             var changeRight = f.FiniteValueAt(x + step, OutsideHint) - valueAtX;
-            largestChange = Math.Max(largestChange, Math.Max(Math.Abs(changeLeft), Math.Abs(changeRight)));
+            var change = Math.Max(Math.Abs(changeLeft), Math.Abs(changeRight));
+            largestChange = Math.Max(largestChange, change);
+            steepest[i] = change / step;
+            if (change > 10 * roundingError) lastVisible = i;
 
             var (previousLeft, previousRight) = (left, right);
             left = Extrapolate(previousLeft, changeLeft / step);
@@ -75,11 +81,10 @@ public static class Derivative
 
             // if f only moved by its own rounding error, it is flat. sin(x)^2 + cos(x)^2 is always 1, but some values
             // come out as 0.9999999999999999. The slopes between those are only noise, and never converge
-            var roundingError = Rounding.MachineEpsilon<double>() * Math.Abs(valueAtX);
             if (largestChange <= 10 * roundingError) return 0;
 
             // entry 0 is the slope before extrapolation. Measure the error relative to that, as the derivative can be 0
-            var allowed = Math.Max(allowedError, Accuracy * Math.Max(Math.Abs(left[0]), Math.Abs(right[0])));
+            var allowed = Math.Max(allowedError, Accuracy * steepest[i]);
 
             // dividing by a shorter step makes rounding matter more, and then agreement proves nothing
             // go on, as 1 + x^3 - x is 1 at -1, 0 and 1: for a step of 1 its slope at 0 is 0, which allows no error
@@ -87,6 +92,11 @@ public static class Derivative
 
             if (HaveConverged(previousLeft, left, previousRight, right, allowed)) return (left[^1] + right[^1]) / 2;
         }
+
+        // x^20 is so flat at 0 that its slopes shrink faster than extrapolation forgets the longer steps. Halving the
+        // step divides the slope of x^n by 2^(n - 1), so 12 halvings divide it by 2^24, 17 million, if n is 3, and by
+        // more if f is flatter. With any slope at x itself they would stop shrinking
+        if (steepest[lastVisible] < Accuracy * steepest[Math.Max(0, lastVisible - 12)]) return 0;
 
         throw new CalculationException(
             $"The estimates of f'({x}) do not converge: {left[^1]:G6} from the left and {right[^1]:G6} from the " +

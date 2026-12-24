@@ -68,6 +68,49 @@ public class DerivativeTests
         Assert.Equal(0, Derivative.At(x => (x + 1) * (x + 1) - x * x - 2 * x, 1.3, largestStep: 1));
     }
 
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1)]
+    [InlineData(1e3)]
+    public void At_WhenFunctionIsFlatterThanAParabola_ReturnsZero(double unit)
+    {
+        // the derivative of u^n is n * u^(n - 1), which is 0 at 0, and so is that of any function of u^n
+        for (var n = 3; n <= 60; n++) AssertZero(u => Math.Pow(u, n));
+
+        for (var n = 3; n <= 11; n++)
+        {
+            AssertZero(u => 5 + Math.Pow(u, n));
+            AssertZero(u => Math.Exp(-Math.Pow(u, n)));
+            AssertZero(u => Math.Pow(Math.Sin(u), n));
+            AssertZero(u => Math.Cos(Math.Pow(u, n)));
+        }
+
+        void AssertZero(Func<double, double> f) =>
+            Assert.Equal(0, Derivative.At(x => f(x / unit), 0, largestStep: unit) * unit, 1e-7);
+    }
+
+    [Theory]
+    [InlineData(1e-9)]
+    [InlineData(1e-3)]
+    [InlineData(1)]
+    public void At_WhenAFlatFunctionIsTilted_IsNotTakenForFlat(double tilt)
+    {
+        // x^20 + tilt * x has the derivative tilt at 0, and tilt * |x| makes a corner there
+        AssertRelative(tilt, Derivative.At(x => Math.Pow(x, 20) + tilt * x, 0, largestStep: 1));
+        AssertDoesNotConverge(x => Math.Pow(x, 20) + tilt * Math.Abs(x), 0);
+        AssertDoesNotConverge(x => Math.Exp(-Math.Pow(x, 8)) + tilt * Math.Abs(x), 0);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(30)]
+    [InlineData(100)]
+    public void At_WhenFunctionIsFarSteeperFurtherOut_IsNotTakenForFlat(double largestStep)
+    {
+        // e^100 is 3e43, and beside that the slope of 1 at 0 looks like nothing
+        AssertRelative(1, Derivative.At(Math.Exp, 0, largestStep));
+    }
+
     [Fact]
     public void At_WhenFunctionIsALine_ReturnsItsSlope()
     {
@@ -145,6 +188,28 @@ public class DerivativeTests
 
         // a change of 1e-13 is small, but still 450 epsilons, so this is not flat either
         AssertDoesNotConverge(x => 1 + 1e-13 * x, 0);
+    }
+
+    [Theory]
+    [InlineData(1e-5)]
+    [InlineData(1e-4)]
+    [InlineData(1e-3)]
+    public void At_WhenValuesNearXRoundToTheSame_DoesNotTakeThatForFlat(double slope)
+    {
+        // rounding turns a line into a staircase, and every tread of that is level
+        AssertDoesNotConverge(x => 1e9 + slope * Math.Sin(x) - 1e9, 0);
+        AssertDoesNotConverge(x => (float)(1 + slope * Math.Sin(x)), 0);
+        AssertDoesNotConverge(x => Math.Round(slope * Math.Sin(x), 7), 0);
+    }
+
+    [Fact]
+    public void At_WhenACornerIsWithinTheStep_NeedsAShorterStepOnlyIfFIsLevelAtX()
+    {
+        AssertRelative(1, Derivative.At(x => Math.Max(0, x), 0.1, largestStep: 1));
+
+        // max(0, x) is 0 all the way up to 0, but a rounded f looks like that too
+        AssertDoesNotConverge(x => Math.Max(0, x), -0.1);
+        Assert.Equal(0, Derivative.At(x => Math.Max(0, x), -0.1, largestStep: 0.1));
     }
 
     [Fact]
