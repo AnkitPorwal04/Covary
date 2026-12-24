@@ -33,6 +33,18 @@ public class PlotColorTests
     }
 
     [Fact]
+    public void Line_WhenItHasToRepeatAColor_DrawsAPointBetweenGapsAsARing()
+    {
+        var plot = new Plot();
+        for (var i = 0; i < 5; i++) plot.Line([0, 1, 2], [double.NaN, i, double.NaN]);
+
+        var ring = Assert.Single(new SvgFigure(plot.ToSvg()).Shapes("circle"));
+
+        Assert.Equal("none", (string?)ring.Attribute("fill"));
+        Assert.Equal("#2f45b8", (string?)ring.Attribute("stroke"));
+    }
+
+    [Fact]
     public void Line_WhenItsColorIsGivenOrOnlyOnPoints_IsNotDashed()
     {
         var plot = new Plot();

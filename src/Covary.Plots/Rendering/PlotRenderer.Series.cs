@@ -28,7 +28,8 @@ internal sealed partial class PlotRenderer
 
             // M moves to the first point, and each L draws a straight line to the next
             // a point between two gaps has no neighbour, so a thicker line back to itself with round ends makes a dot
-            if (points.Count == 1) DrawStroke($"M{Pixel(points[0])}L{Pixel(points[0])}", series.Color, width: 5);
+            if (points.Count == 1 && series.Dashed) DrawRing(points[0].X, points[0].Y, series.Color);
+            else if (points.Count == 1) DrawStroke($"M{Pixel(points[0])}L{Pixel(points[0])}", series.Color, width: 5);
             else DrawStroke("M" + string.Join("L", points.Select(Pixel)), series.Color, dashed: series.Dashed);
         }
     }
