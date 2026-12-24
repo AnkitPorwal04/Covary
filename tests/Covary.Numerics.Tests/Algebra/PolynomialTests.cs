@@ -281,6 +281,50 @@ public class PolynomialTests
     }
 
     [Fact]
+    public void Roots_WhenOneIsZero_FindsTheOthersToo()
+    {
+        // 0 once and twice, with two others from -1 to 1. Sixteenths are exact as a double, and so are the coefficients
+        for (var i = -16; i <= 16; i++)
+        {
+            for (var j = i + 1; j <= 16; j++)
+            {
+                var (a, b) = (i / 16.0, j / 16.0);
+                double[] expected = [.. new[] { a, 0, b }.Distinct().Order()];
+
+                AssertRoots(expected, WithRoots(0, a, b), 1e-14);
+                AssertRoots(expected, WithRoots(0, 0, a, b), 1e-14);
+            }
+        }
+    }
+
+    [Fact]
+    public void Roots_WhenTwoAreCloseToOnePercentApart_FindsBoth()
+    {
+        // the gap goes from 0.3% to 3%, on both sides of 0
+        for (var first = 100; first <= 300; first++)
+        {
+            for (var gap = 1; gap <= 3; gap++)
+            {
+                AssertRoots([first, first + gap], WithRoots(first, first + gap), 1e-9);
+                AssertRoots([-first - gap, -first, 1], WithRoots(1, -first, -first - gap), 1e-9);
+            }
+        }
+    }
+
+    [Fact]
+    public void Roots_WhenRoundingJoinsSomeOfThem_ListsOneWithinOnePercentOfEach()
+    {
+        // four roots within 0.5%, and a fifth that comes closer from either side
+        for (var fifth = 590; fifth <= 625; fifth++)
+        {
+            double[] factors = [606, 607, 608, 609, fifth];
+            var roots = WithRoots(factors).Roots();
+
+            Assert.All(factors, factor => Assert.Contains(roots, root => Math.Abs(root - factor) < 0.01 * factor));
+        }
+    }
+
+    [Fact]
     public void Roots_WhenTwoPolynomialsAreMultiplied_FindsTheRootsOfBoth()
     {
         var a = new Polynomial(-3, 1, 2);
