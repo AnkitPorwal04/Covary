@@ -154,6 +154,62 @@ public class PlotShapeTests
         Assert.Equal([4, 4, 104, 4], Assert.Single(figure.Lines));
     }
 
+    [Theory]
+    [InlineData(1e17, 1)]
+    [InlineData(-1e17, 1)]
+    [InlineData(1, 1e17)]
+    [InlineData(1e300, 1e300)]
+    public void Scatter_WhenOneValueIsVeryLargeAndWithoutLimits_DrawsItInTheMiddle(double x, double y)
+    {
+        var plot = new Plot { Axes = false };
+        plot.Scatter([x], [y]);
+
+        var figure = Draw(plot);
+
+        var dot = Assert.Single(figure.Shapes("circle"));
+        Assert.Equal((0, 0, 100, 100), figure.Frame);
+        Assert.Equal((50, 50), ((double)dot.Attribute("cx")!, (double)dot.Attribute("cy")!));
+    }
+
+    [Theory]
+    [InlineData(1e6)]
+    [InlineData(-1e9)]
+    public void Segment_WhenMovedAndWithoutLimits_LooksTheSame(double distance)
+    {
+        var (here, there) = (new Plot { Axes = false }, new Plot { Axes = false });
+        here.Segment((0, 0), (100, 50));
+        there.Segment((distance, distance), (distance + 100, distance + 50));
+
+        Assert.Equal(Draw(here).Lines, Draw(there).Lines);
+        Assert.Equal(Draw(here).Frame, Draw(there).Frame);
+    }
+
+    [Fact]
+    public void Scatter_WhenOnlyOneAxisHasLimits_LeavesThemAsTheyAre()
+    {
+        var plot = new Plot { Axes = false, XLimits = (0, 4e17) };
+        plot.Scatter([1e17], [1]);
+
+        // a quarter of the way across. The margin is 4% of 4e17 each way, so the figure is 100 by 8
+        var figure = Draw(plot);
+        var dot = Assert.Single(figure.Shapes("circle"));
+        Assert.Equal((25, 4), ((double)dot.Attribute("cx")!, (double)dot.Attribute("cy")!));
+    }
+
+    [Theory]
+    [InlineData(1e17, 1)]
+    [InlineData(1e12, 0.001)]
+    public void Segment_WhenShortAndFarFromZero_IsUprightInsideTheFigure(double x, double length)
+    {
+        var plot = new Plot { Axes = false };
+        plot.Segment((x, 0), (x, length));
+
+        // doubles near x are too far apart to show a margin of 4% of the length, so it has a wider one
+        var line = Assert.Single(Draw(plot).Lines);
+        Assert.Equal(line[0], line[2]);
+        Assert.All(line, position => Assert.InRange(position, 1, 99));
+    }
+
     [Fact]
     public void Arrow_WhenUprightAndWithoutLimits_KeepsItsWholeHeadInTheFigure()
     {
