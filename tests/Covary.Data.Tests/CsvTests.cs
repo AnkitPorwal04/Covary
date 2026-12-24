@@ -152,8 +152,9 @@ public class CsvTests
     public void Read_WhenArgumentsAreBad_ThrowsBeforeEnumerating()
     {
         var input = new StringReader("time\n5\n");
+        TextReader none = null!;
 
-        Assert.Throws<ArgumentNullException>("input", () => { Csv.Read((TextReader)null!, row => row.Double("time")); });
+        Assert.Throws<ArgumentNullException>("input", () => { Csv.Read(none, row => row.Double("time")); });
         Assert.Throws<ArgumentNullException>("map", () => { Csv.Read<double>(input, null!); });
         Assert.Throws<ArgumentNullException>("missing", () => { Csv.Read(input, row => row.Double("time"), null!); });
     }
