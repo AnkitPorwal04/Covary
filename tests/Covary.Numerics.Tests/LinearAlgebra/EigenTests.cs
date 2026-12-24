@@ -231,6 +231,37 @@ public class EigenTests
         }
     }
 
+    [Theory]
+    [InlineData(3, 1000, 1e-7)]
+    [InlineData(6, 1, 1e-6)]
+    [InlineData(20, 1, 1e-6)]
+    [InlineData(20, 0, 1e-6)]
+    [InlineData(12, 5, 0.5)]
+    [InlineData(12, 5, -0.1)]
+    public void Factorize_WhenEntriesBelowTheDiagonalAreTiny_KeepsTheDigitsOfTheValues(int n, double d, double c)
+    {
+        // with d on the diagonal, 1 above it and c below it, the values are d + 2 * root(c) * cos(k * pi / (n + 1))
+        var a = Matrix<double>.Create(n, n, (i, j) => i == j ? d : j == i + 1 ? 1 : i == j + 1 ? c : 0);
+
+        var eigen = Eigen.Factorize(a);
+
+        var expected = Enumerable.Range(1, n)
+            .Select(k => d + 2 * Complex.Sqrt(c) * double.CosPi(k / (n + 1.0)))
+            .ToArray();
+        AssertContains(expected, eigen.Values, 1e-14 * Math.Max(1, d));
+        AssertDefinitionHolds(a, eigen, 1e-14);
+    }
+
+    [Fact]
+    public void Factorize_WhenATinyEntryStandsBesideALargeOne_KeepsTheDigitsOfSmallValues()
+    {
+        // 2e-14 looks like rounding beside the 1, but times the 3 above it, it is as large as the small values
+        // the expected values were worked out separately with 50 digits, using mpmath
+        var a = Matrix<double>.From([[1, 3, -2], [2e-14, 1e-13, 2], [-1e-14, -3e-14, 1e-13]]);
+
+        AssertClose([1 + 2e-14, 1.6e-13, 2e-14], Eigen.Factorize(a).Values, 1e-15);
+    }
+
     [Fact]
     public void Factorize_WhenRoundingReplacesTheZeros_KeepsTheVectors()
     {

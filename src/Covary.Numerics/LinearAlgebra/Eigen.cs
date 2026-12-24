@@ -237,10 +237,17 @@ public sealed class Eigen
     private static bool IsNegligible(Matrix<Complex> h, int i, double negligible)
     {
         // compare it with its neighbours, so that small values keep their digits beside large ones
-        var neighbours = h[i - 1, i - 1].Magnitude + h[i, i].Magnitude;
-        var limit = neighbours == 0 ? negligible : Rounding.MachineEpsilon<double>() * neighbours;
+        var epsilon = Rounding.MachineEpsilon<double>();
+        var (a, b) = (h[i - 1, i - 1].Magnitude, h[i - 1, i].Magnitude);
+        var (c, d) = (h[i, i - 1].Magnitude, h[i, i].Magnitude);
+        var limit = a + d == 0 ? negligible : epsilon * (a + d);
+        if (c > limit) return false;
 
-        return h[i, i - 1].Magnitude <= limit;
+        // but what c does to the values also depends on b, which can be large. [a, b; c, d] has the values a + t and
+        // d - t, where t * (a - d + t) = b * c. So t is about b * c / (a - d), or root(b * c) if a = d
+        var gap = (h[i - 1, i - 1] - h[i, i]).Magnitude;
+
+        return b * c <= Math.Max(epsilon * Math.Min(a, d) * gap, limit * limit);
     }
 
     /// <summary>Takes one step of the QR algorithm, with a double shift, on rows start to end.</summary>
@@ -252,12 +259,19 @@ public sealed class Eigen
         // r + s = p + q and r * s = p * q - coupling, which are real even when r and s are not, so h stays real
         var (p, q) = (h[end - 1, end - 1], h[end, end]);
         var coupling = h[end - 1, end] * h[end, end - 1];
+        var near = FindDistances(h, end).Near;
         if (isStuck)
         {
             // [0, 0, 1; 1, 0, 0; 0, 1, 0] has the guesses 0 and 0, and a step returns it unchanged. So guess again, off
             // by about as much as is left to remove
             var guess = q + h[end, end - 1].Magnitude + h[end - 1, end - 2].Magnitude;
             (p, q, coupling) = (guess, guess, 0);
+        }
+        else if (near.Imaginary == 0)
+        {
+            // if r and s are real, take the one closer to q twice. With both, [1, 1, 0; c, 1, 1; 0, c, 1] has x = y = 0
+            // for any c. The step would then swap two axes, which moves a 1 to where the tiny c was
+            (p, q, coupling) = (q + near, q + near, 0);
         }
 
         // h has one entry below the diagonal, so the first column of M has only three entries, x, y and z
@@ -288,29 +302,35 @@ public sealed class Eigen
         {
             if (h[k, k - 1] == 0) continue;
 
-            // [a, b; c, d] has the eigenvector [t, c] if its value is d + t, where t^2 - (a - d) * t - b * c = 0
-            var (a, b) = (h[k - 1, k - 1].Real, h[k - 1, k].Real);
-            var (c, d) = (h[k, k - 1].Real, h[k, k].Real);
-            var half = (a - d) / 2;
-            var square = half * half + b * c;
-            Complex first, second;
-            if (square < 0)
-            {
-                first = new Complex(half, Math.Sqrt(-square));
-                second = Complex.Conjugate(first);
-            }
-            else
-            {
-                // half and the root have the same sign here, so no digits cancel. The product of the two is -b * c
-                first = half + Math.CopySign(Math.Sqrt(square), half);
-                second = first == 0 ? 0 : -b * c / first;
-            }
-
+            // [a, b; c, d] has the eigenvector [t, c] if its value is d + t
+            var (c, d) = (h[k, k - 1], h[k, k]);
+            var (first, second) = FindDistances(h, k);
             Rotate(h, axes, k - 1, first, c);
             h[k - 1, k - 1] = d + first;
             h[k, k] = d + second;
             h[k, k - 1] = 0;
         }
+    }
+
+    /// <summary>
+    /// Finds how far the two eigenvalues of the block [a, b; c, d] in rows k - 1 and k are from d, the larger distance
+    /// first.
+    /// </summary>
+    private static (Complex Far, Complex Near) FindDistances(Matrix<Complex> h, int k)
+    {
+        // if d + t is an eigenvalue, then t^2 - (a - d) * t - b * c = 0
+        var half = (h[k - 1, k - 1].Real - h[k, k].Real) / 2;
+        var product = h[k - 1, k].Real * h[k, k - 1].Real;
+        var square = half * half + product;
+        if (square < 0)
+        {
+            var root = new Complex(half, Math.Sqrt(-square));
+            return (root, Complex.Conjugate(root));
+        }
+
+        // half and the root have the same sign here, so no digits cancel. The product of the two distances is -b * c
+        var far = half + Math.CopySign(Math.Sqrt(square), half);
+        return (far, far == 0 ? 0 : -product / far);
     }
 
     /// <summary>Rotates axes i - 1 and i so that entry (i, k) becomes 0.</summary>
