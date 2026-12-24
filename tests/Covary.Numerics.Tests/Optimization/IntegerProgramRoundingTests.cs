@@ -11,10 +11,63 @@ public class IntegerProgramRoundingTests
     [Theory]
     [InlineData(5)]
     [InlineData(1000)]
+    [InlineData(1e14)]
+    public void Minimize_WhenFactorsAreSmallOrHuge_AgreesWithTryingEveryPosition(double largest)
+    {
+        // the numbers are whole, and every sum is below 2^53 = 9e15, so the sums of this test are exact. Each limit is
+        // the sum at some position, or 1 beside it
+        var random = new Random(1);
+        var answers = 0;
+        for (var trial = 0; trial < 200; trial++)
+        {
+            var inputs = random.Next(1, 4);
+            double[] Row() => [.. Enumerable.Range(0, inputs).Select(_ => Math.Round(Draw(random, largest)))];
+            var x0 = Enumerable.Range(0, inputs).Select(_ => (double)random.Next(0, 4)).ToArray();
+            var costs = Row();
+            LinearConstraint[] constraints =
+            [
+                .. Enumerable.Range(0, random.Next(1, 5)).Select(_ =>
+                {
+                    var row = Row();
+                    var limit = Sum(row, x0) + random.Next(-1, 2);
+                    return random.Next(5) switch
+                    {
+                        0 => Exactly(row, limit),
+                        1 or 2 => AtLeast(row, limit),
+                        _ => AtMost(row, limit)
+                    };
+                })
+            ];
+            double[] lower = new double[inputs], upper = [.. x0.Select(_ => 3.0)];
+
+            var values = Positions(inputs).Where(x => Keeps(constraints, x)).Select(x => Sum(costs, x)).ToArray();
+            if (values.Length == 0)
+            {
+                var error = Assert.Throws<CalculationException>(
+                    () => IntegerProgram.Minimize(costs, constraints, lower, upper));
+                if (largest > 1e9) continue; // rounding can be the reason too
+
+                var withFractions = Record.Exception(() => LinearProgram.Minimize(costs, constraints, lower, upper));
+                Assert.Contains(withFractions is null ? "has a fraction" : "cannot all be true", error.Message);
+                continue;
+            }
+
+            var program = IntegerProgram.Minimize(costs, constraints, lower, upper);
+            Assert.Equal(values.Min(), program.Value);
+            Assert.True(Keeps(constraints, program.Position.AsSpan().ToArray()));
+            answers++;
+        }
+
+        Assert.InRange(answers, 60, 180);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(1000)]
     public void Minimize_WhenOneInputIsAFraction_AgreesWithSolvingForItAtEveryPosition(double largest)
     {
-        // whole x, and any y from 0 to 3. At one x, each constraint a * x + b * y <= limit is a limit on y alone, and the
-        // best y is at an end of what they leave
+        // whole x, and any y from 0 to 3. At one x, a * x + b * y <= limit is a limit on y alone, and the best y is at
+        // an end of what they all leave
         var random = new Random(1);
         var answers = 0;
         for (var trial = 0; trial < 200; trial++)
@@ -57,6 +110,79 @@ public class IntegerProgramRoundingTests
         }
 
         Assert.InRange(answers, 60, 180);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void Minimize_WhenALargeSumMissesItsLimitBy1_DoesNotTakeThePosition(double unit)
+    {
+        // only (1, 2) keeps the second constraint, and there the first sum is 1161901579, which is 1 too large
+        // in pounds rather than pence, it is 0.01 too large
+        double[] costs = [691113854, 661573121], sum = [50714093 / unit, 555593743 / unit];
+        double[] other = [349060210 / unit, 10277 / unit];
+        var (limit, otherSum) = (1161901578 / unit, 349080764 / unit);
+        AssertFails("has a fraction", () => IntegerProgram.Minimize(
+            costs, [AtMost(sum, limit), Exactly(other, otherSum)], lower: [0, 0], upper: [3, 3]));
+
+        // a fraction that can only add to the sum does not help
+        AssertFails("has a fraction", () => IntegerProgram.Minimize(
+            [.. costs, 1],
+            [AtMost([.. sum, 1], limit), Exactly([.. other, 0], otherSum)],
+            lower: [0, 0, 0],
+            upper: [3, 3, 1],
+            fractional: [2]));
+
+        // and with a limit that is 1 higher, (1, 2) is allowed
+        var program = IntegerProgram.Minimize(
+            costs, [AtMost(sum, 1161901579 / unit), Exactly(other, otherSum)], lower: [0, 0], upper: [3, 3]);
+        Assert.Equal([1, 2], program.Position.AsSpan().ToArray());
+    }
+
+    [Fact]
+    public void Minimize_WhenTheCheapestWholePositionMissesALimit_GoesOnToTheNext()
+    {
+        // at (0, 3) this sum is 1 too small, so x has to go up to 1
+        var program = IntegerProgram.Minimize(
+            [4, 0], [AtLeast([191598899824, 612176639265], 1836529917796)], lower: [0, 0], upper: [3, 3]);
+
+        Assert.Equal([1, 3], program.Position.AsSpan().ToArray());
+        Assert.Equal(4, program.Value);
+    }
+
+    [Fact]
+    public void Minimize_WhenTwoConstraintsOnFractionsAreNearlyTheSame_KeepsTheAnswer()
+    {
+        // the first minus the second is 1e-5 * (y - x) >= 5e-6, so y is at least x + 0.5. With 3x + 5y = 2.5 only x = 0
+        // and y = 0.5 are left. Rounding is larger here, and must not make it look like no answer
+        var program = IntegerProgram.Minimize(
+            [-1, -1],
+            [Exactly([3, 5], 2.5), AtMost([3.00001, 4.99999], 2.499995)],
+            lower: [0, 0],
+            upper: [4, 4],
+            fractional: [0, 1]);
+
+        Assert.Equal(-0.5, program.Value, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(1, 0.3 / 0.1, 3)] // 2.9999999999999996
+    [InlineData(1e14, 0.3 / 0.1 * 1e14, 3)]
+    [InlineData(0.1, 99.9999999999986, 1000)] // 0.1 added up a thousand times
+    [InlineData(1e-100, 3e-100, 3)]
+    [InlineData(1e100, 3e100, 3)] // 3 * 1e100 is 4e84 more than 3e100
+    [InlineData(1, 3 - 1e-9, 2)]
+    [InlineData(0.1, 0.3 - 1e-10, 2)]
+    [InlineData(1e12, 3e12 - 0.5, 2)]
+    [InlineData(1e12, 3e12 - 1, 2)]
+    public void Maximize_WhenALimitIsNearlyReached_AllowsOnlyRounding(double factor, double limit, double expected)
+    {
+        var most = IntegerProgram.Maximize([1], [AtMost([factor], limit)], lower: [0], upper: [2000]);
+        Assert.Equal(expected, most.Value);
+
+        // the same below 0, with a lower limit
+        var least = IntegerProgram.Minimize([1], [AtLeast([factor], -limit)], lower: [-2000], upper: [0]);
+        Assert.Equal(-expected, least.Value);
     }
 
     [Fact]
