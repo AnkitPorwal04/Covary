@@ -10,6 +10,12 @@ namespace Covary.Numerics.Sampling;
 /// Not for several threads at once: give each a stream of its own. Not for secrets either: use
 /// <see cref="System.Security.Cryptography.RandomNumberGenerator"/>.
 /// <para>
+/// The first draws from <c>new Random(1)</c>, <c>new Random(2)</c>, and the following consecutive seeds can be correlated.
+/// For example, across runs of 100 first draws, the standard deviation of their average is about 0.0093 with those
+/// seeds, versus about 0.0289 for 100 independent uniform draws. That understates how much a simulation can vary.
+/// For reproducible repeats, use the same seed and a distinct Philox <c>stream</c> per repeat.
+/// </para>
+/// <para>
 /// Methods of Random that are not listed here, such as Shuffle and GetItems, are .NET's own and may change with it.
 /// What a distribution makes of the numbers may change with the version of Covary, and with the computer, nearly always
 /// only in its last digits.
