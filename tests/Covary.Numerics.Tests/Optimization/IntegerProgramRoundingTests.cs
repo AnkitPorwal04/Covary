@@ -60,6 +60,41 @@ public class IntegerProgramRoundingTests
     }
 
     [Fact]
+    public void Maximize_WhenTheLimitsOfAnInputMeet_AllowsOnlyRounding()
+    {
+        // 0.3 / 0.1 is 2.9999999999999996, and 3 * 0.1 * 10 is 3.0000000000000004
+        Assert.Equal(3, IntegerProgram.Maximize([1], [], lower: [3], upper: [0.3 / 0.1]).Value);
+        Assert.Equal(3, IntegerProgram.Minimize([1], [], lower: [3 * 0.1 * 10], upper: [3]).Value);
+
+        Assert.Throws<ArgumentException>("lower", () => IntegerProgram.Maximize([1], [], [3], [3 - 1e-9]));
+
+        // a fraction has the limit as it is written
+        Assert.Throws<ArgumentException>(
+            "lower", () => IntegerProgram.Maximize([1], [], [3], [0.3 / 0.1], fractional: [0]));
+    }
+
+    [Fact]
+    public void Minimize_WhenTheValueHasNoEnd_FirstLooksForAWholePosition()
+    {
+        // y can rise for ever, but no whole x has 2x = 1
+        double[] half = [2, 0];
+        AssertFails("has a fraction", () => IntegerProgram.Minimize([0, -1], [Exactly(half, 1)], [0, 0]));
+        AssertFails("has a fraction", () => IntegerProgram.Maximize([0, 1], [Exactly(half, 1)], [0, 0]));
+
+        AssertFails("fall without end, as nothing stops input 1",
+            () => IntegerProgram.Minimize([0, -1], [Exactly(half, 2)], [0, 0]));
+        AssertFails("rise without end, as nothing stops input 1",
+            () => IntegerProgram.Maximize([0, 1], [Exactly(half, 1)], [0, 0], fractional: [0]));
+
+        // 2x - 2y is even, but x and y can go on for ever
+        AssertFails("in 100 branches, and there may be none",
+            () => IntegerProgram.Maximize([1, 1], [Exactly([2, -2], 1)], [0, 0], maxBranches: 100));
+
+        // 0.6 keeps these limits, so they are not in conflict
+        AssertFails("has a fraction", () => IntegerProgram.Minimize([1], [AtMost([1], 0.7)], [0.5], [1.5]));
+    }
+
+    [Fact]
     public void Minimize_WhenABranchIsImpossible_LooksInTheOthers()
     {
         // 4x + 4y + 2z <= 36 leaves a few hundred positions, and trying them all gives 29 at (5, 4, 0)
