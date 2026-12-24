@@ -209,9 +209,16 @@ public sealed partial class Plot
     /// <summary>
     /// Draws the figure as an SVG document, with its size in pixels. The plot is not changed. With EqualScales, or
     /// without Axes, the figure is cut to fit, so it can be narrower or lower than this.
-    /// To save it, call File.WriteAllText("plot.svg", plot.ToSvg()).
     /// </summary>
     public string ToSvg(int width = 800, int height = 450) => PlotRenderer.Render(this, width, height);
+
+    /// <summary>
+    /// Saves the figure of <see cref="ToSvg"/> to a file, such as plot.svg, which a browser can open. A file that is
+    /// already there is replaced.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path does not end in .svg, which is the only format.</exception>
+    public void Save(string path, int width = 800, int height = 450) =>
+        SvgFile.Write(path, () => ToSvg(width, height));
 
     private void CheckNames(ReadOnlySpan<string> names)
     {
