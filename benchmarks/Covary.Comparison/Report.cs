@@ -3,20 +3,21 @@ using System.Reflection;
 using System.Text;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
-using Covary.Comparison.LinearAlgebra;
 
 namespace Covary.Comparison;
 
 /// <summary>Writes the mean times as one table in Markdown, with a row for each piece of work.</summary>
 internal static class Report
 {
-    /// <summary>What is worked out and how large it is, without the library: "Cholesky, 512".</summary>
+    /// <summary>What is worked out and how large it is, without the library: "Cholesky, 512 rows".</summary>
     public static string RowName(BenchmarkCase benchmark)
     {
         var work = benchmark.Descriptor.WorkloadMethodDisplayInfo.Trim('\'');
-        var size = benchmark.Parameters[nameof(MatrixComparison.Size)];
 
-        return string.Create(CultureInfo.InvariantCulture, $"{work}, {size:N0}");
+        // the other parameter is named after what it counts, such as Rows
+        var size = benchmark.Parameters.Items.Single(parameter => parameter.Name != nameof(Comparison.Library));
+
+        return string.Create(CultureInfo.InvariantCulture, $"{work}, {size.Value:N0} {size.Name.ToLowerInvariant()}");
     }
 
     public static string Write(IReadOnlyList<Summary> summaries)
