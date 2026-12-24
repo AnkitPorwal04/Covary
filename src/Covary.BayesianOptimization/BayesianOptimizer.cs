@@ -12,6 +12,12 @@ namespace Covary.BayesianOptimization;
 /// <remarks>
 /// It suits 1 to about 6 inputs that can take any value in a range, and up to about 200 tries. The same Random seed and
 /// the same scores give the same suggestions.
+/// <para>
+/// The model is a Gaussian process with an Rbf kernel and a length scale for each input. Training starts from length
+/// scales of 1/8, 1/2 and 3/2 of each range, and a prior favours 1/2, with noise of a tenth of the spread of the
+/// scores. The first tries, two more than there are inputs, are spread evenly. After that Suggest looks at 1,000
+/// points, and climbs from the best three and from the best try to the largest expected improvement.
+/// </para>
 /// </remarks>
 public sealed class BayesianOptimizer
 {
