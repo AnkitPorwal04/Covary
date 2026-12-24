@@ -11,7 +11,6 @@ namespace Covary.Numerics.Sampling;
 /// </remarks>
 internal sealed class WarmUp
 {
-    private const int FewestSteps = 1000;
     private const int ShortestStretch = 100;
 
     private readonly int _shapeSteps;
@@ -53,8 +52,6 @@ internal sealed class WarmUp
 
     /// <summary>How long a step should be, where 1 is a standard deviation.</summary>
     public double StepSize => Math.Exp(_logSize);
-
-    public static int StepsFor(int drawsPerChain) => Math.Max(drawsPerChain / 2, FewestSteps);
 
     /// <summary>Learns from one step of the warm-up: where the chain is now, and how likely it was to move.</summary>
     public void Learn(Vector<double> position, double acceptance)

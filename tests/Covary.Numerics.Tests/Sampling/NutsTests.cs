@@ -219,7 +219,6 @@ public class NutsTests
             [8, 10, .. Effects],
             [10, 5, .. Errors],
             new Random(1),
-            2_000,
             lower: SpreadAboveZero,
             targetAcceptance: 0.99);
 
@@ -228,7 +227,7 @@ public class NutsTests
         Assert.Throws<CalculationException>(() => draws.Quantile(p => p[0], 0.5));
         Assert.Throws<CalculationException>(() => draws.Probability(p => p[0] > 0));
         Assert.Contains("diverged. Among them p[1] is most unusual: near", draws.ToString());
-        Assert.Equal(8_000, draws.Values(p => p[0]).Length);
+        Assert.Equal(16_000, draws.Values(p => p[0]).Length);
     }
 
     [Fact]
@@ -297,6 +296,26 @@ public class NutsTests
 
         Assert.Equal(Draw(1), Draw(1));
         Assert.NotEqual(Draw(1), Draw(2));
+    }
+
+    [Fact]
+    public void Sample_WhenTheWarmUpIsLonger_CallsTheFunctionMore()
+    {
+        int CallsWith(int warmUpPerChain)
+        {
+            var calls = 0;
+            Nuts.Sample(
+                p =>
+                {
+                    calls++;
+                    return Normal2(p);
+                },
+                [0, 0], [1, 1], new Random(1), 100, warmUpPerChain: warmUpPerChain);
+            return calls;
+        }
+
+        // each draw takes a few calls, and there are 200 draws in a chain or 1,100
+        Assert.InRange(CallsWith(1_000) / (double)CallsWith(100), 3, 8);
     }
 
     [Fact]
@@ -496,6 +515,8 @@ public class NutsTests
         Assert.Throws<ArgumentException>(() => Nuts.Sample(Normal2, [0, 0], [1], random));
         Assert.Throws<ArgumentException>(() => Nuts.Sample(Normal2, [0, 0], [1, 1], random, lower: [1, 1]));
         Assert.Throws<ArgumentOutOfRangeException>(() => Nuts.Sample(Normal2, [0, 0], [1, 1], random, 99));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "warmUpPerChain", () => Nuts.Sample(Normal2, [0, 0], [1, 1], random, warmUpPerChain: 99));
         Assert.Throws<ArgumentException>(
             "logDensity", () => Nuts.Sample(p => new Evaluation<double>(0, [0]), [0, 0], [1, 1], random));
     }

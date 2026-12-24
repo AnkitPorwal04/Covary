@@ -26,13 +26,15 @@ public static class Nuts
     /// <param name="random">
     /// The same seed gives the same draws on the same machine. Another may round differently, and give others.
     /// </param>
-    /// <param name="drawsPerChain">
-    /// How many to keep from each of the four chains, after a warm-up of half as many.
-    /// </param>
+    /// <param name="drawsPerChain">How many to keep from each of the four chains, at least 100.</param>
     /// <param name="lower">
     /// The value that each unknown stays above, such as 0 for a standard deviation. Use minus infinity for none.
     /// </param>
     /// <param name="upper">The value that each unknown stays below. Use infinity for none.</param>
+    /// <param name="warmUpPerChain">
+    /// How many draws each chain makes first and throws away, while it learns the shape of the density and how long its
+    /// steps should be. At least 100.
+    /// </param>
     /// <param name="targetAcceptance">
     /// The share of steps to accept, above 0 and below 1. More takes shorter steps, which are slower, and can follow a
     /// density that bends more sharply.
@@ -76,11 +78,13 @@ public static class Nuts
         int drawsPerChain = 4_000,
         ReadOnlySpan<double> lower = default,
         ReadOnlySpan<double> upper = default,
+        int warmUpPerChain = 2_000,
         double targetAcceptance = 0.8)
     {
         ArgumentNullException.ThrowIfNull(logDensity);
         ArgumentNullException.ThrowIfNull(random);
         ArgumentOutOfRangeException.ThrowIfLessThan(drawsPerChain, 100);
+        ArgumentOutOfRangeException.ThrowIfLessThan(warmUpPerChain, 100);
         CheckInsideZeroToOne(targetAcceptance, nameof(targetAcceptance));
         var start = ChainStart.Checked(initial, initialSpread, lower, upper);
         CheckGradient(logDensity, start, random);
@@ -93,7 +97,7 @@ public static class Nuts
         {
             // not new Random(seed), whose numbers depend on each other, as Metropolis explains
             var chainRandom = new PhiloxRandom(random.NextInt64());
-            var (y, density, path) = WarmedUp(logDensity, start, chainRandom, drawsPerChain, targetAcceptance);
+            var (y, density, path) = WarmedUp(logDensity, start, chainRandom, warmUpPerChain, targetAcceptance);
 
             chains[c] = new Matrix<double>(drawsPerChain, y.Length);
             diverged[c] = new bool[drawsPerChain];
@@ -116,7 +120,7 @@ public static class Nuts
         Func<Vector<double>, Evaluation<double>> logDensity,
         ChainStart start,
         Random random,
-        int drawsPerChain,
+        int steps,
         double targetAcceptance)
     {
         Evaluation<double> DensityAt(Vector<double> position) => start.Limits.EvaluateAt(logDensity, position);
@@ -139,7 +143,6 @@ public static class Nuts
 
         // for n independent normals, the best size falls with the fourth root of n (Neal, 2011)
         // the draws of a chain hardly resemble each other, so each counts as one
-        var steps = WarmUp.StepsFor(drawsPerChain);
         var warmUp = new WarmUp(
             start.FirstSteps(y), steps, targetAcceptance, usualSize: Math.Pow(y.Length, -0.25), stepsForOneDraw: 1);
 
