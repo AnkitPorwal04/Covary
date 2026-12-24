@@ -158,6 +158,17 @@ public class ContentsTests
     }
 
     [Fact]
+    public void Build_WhenTwoSpacesFollowNeeds_ReadsTheLinkAfterThem()
+    {
+        var item = "- [Dice](Learn/Probability/Dice.md) Six faces. Needs  [counting](Learn/Numbers/Counting.md).";
+
+        var site = TestSite.Build(
+            [("Index.md", $"{Index}\n{item}"), .. Lessons, ("Learn/Probability/Dice.md", "# Dice")]);
+
+        Assert.Empty(site.Mistakes);
+    }
+
+    [Fact]
     public void Build_WhenALessonNeedsALaterOne_NamesTheLine()
     {
         const string index = """

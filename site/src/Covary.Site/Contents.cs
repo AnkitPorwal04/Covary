@@ -140,7 +140,7 @@ public sealed class Contents
         var parts = string.Concat(words).Split(" Needs ");
 
         // words between Needs and a link would be in neither the summary nor the list of what to read first
-        if (parts.Skip(1).Any(part => part != ""))
+        if (parts.Skip(1).Any(part => !string.IsNullOrWhiteSpace(part)))
             Report(lesson, "the summary ends at Needs, so a link must follow it");
 
         return parts[0].Trim();
