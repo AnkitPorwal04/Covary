@@ -62,8 +62,9 @@ public sealed class Eigen
     /// <remarks>
     /// [1, 1; 0, 1] has the eigenvalue 1 twice, but only the vector [1, 0], so both columns of Vectors are [1, 0].
     /// Equal values alone do not cause this: the identity matrix has a full set of vectors. Different values can, as in
-    /// [1, 1; 0, 1.000001], where the vectors are [1, 0] and almost [1, 1e-6]. If only a small entry joins two equal
-    /// values, such as 1e-6 beside a 1, rounding can hide that a vector is missing.
+    /// [1, 1; 0, 1.000001], where the vectors are [1, 0] and almost [1, 1e-6]. Rounding can hide that a vector is
+    /// missing, if only a small entry joins two equal values, such as 1e-6 beside a 1, or if it left 1e-17 in place
+    /// of a 0.
     /// </remarks>
     public bool IsNearlyDefective { get; }
 
@@ -115,10 +116,15 @@ public sealed class Eigen
             }
         }
 
-        // the angles between the vectors depend on the units of the axes
-        var inUnits = Matrix<Complex>.Create(n, n, (i, k) => vectors[listed[i], k] / units[i]);
+        // the angles between the vectors depend on the units, so nearly dependent means so in any sensible ones
+        // other units enlarge the rounding errors of the vectors, so ask in those of Balance first
+        var isNearlyDefective = AreDependentIn(units)
+            && AreDependentIn(units.PointwiseMultiply(MatchUnits(balanced, block)));
 
-        return new Eigen(values, vectors, HasDependentColumn(inUnits));
+        return new Eigen(values, vectors, isNearlyDefective);
+
+        bool AreDependentIn(Vector<double> rowUnits) =>
+            HasDependentColumn(Matrix<Complex>.Create(n, n, (i, k) => vectors[listed[i], k] / rowUnits[i]));
     }
 
     /// <summary>
@@ -201,6 +207,30 @@ public sealed class Eigen
         } while (anyChanged);
 
         return units;
+    }
+
+    /// <summary>Finds units that make row i and column i about equally long, whatever is on the diagonal.</summary>
+    private static Vector<double> MatchUnits(Matrix<double> a, int[] block)
+    {
+        // [1, 1; 1e-14, 1] is symmetric in other units, [1, 1e-7; 1e-7, 1], but with the 1s of the diagonal its rows
+        // and columns look equal already. No unit changes the diagonal, so leave it out
+        var n = a.Rows;
+        var units = Balance(Matrix<double>.Create(n, n, (i, j) => i != j && block[i] == block[j] ? a[i, j] : 0));
+
+        // between two blocks one side is 0, and no unit can match that. So match whole blocks, with their diagonals
+        var lengths = new Matrix<double>(n, n);
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                var (p, q) = (block[i], block[j]);
+                lengths[p, q] = double.Hypot(lengths[p, q], a[i, j] * units[j] / units[i]);
+            }
+        }
+
+        var blockUnits = Balance(lengths);
+
+        return Vector<double>.Create(n, i => units[i] * blockUnits[block[i]]);
     }
 
     /// <summary>True if a column of v is almost a linear combination of the others.</summary>

@@ -523,6 +523,19 @@ public class EigenTests
         Assert.Equal(expected, Eigen.Factorize(a).IsNearlyDefective);
     }
 
+    [Theory]
+    [InlineData(1e-7, 1e-7)]
+    [InlineData(1, 1e-14)]
+    [InlineData(1e-14, 1)]
+    [InlineData(1e7, 1e-21)]
+    public void IsNearlyDefective_WhenOtherUnitsMakeItSymmetric_IsFalse(double upper, double lower)
+    {
+        // these are all [1, 1e-7; 1e-7, 1] in other units, and a symmetric matrix has orthogonal vectors
+        // a third axis, joined one way, does not change that
+        Assert.False(Eigen.Factorize(Matrix<double>.From([[1, upper], [lower, 1]])).IsNearlyDefective);
+        Assert.False(Eigen.Factorize(Matrix<double>.From([[1, upper, 1], [lower, 1, 1], [0, 0, 2]])).IsNearlyDefective);
+    }
+
     [Fact]
     public void Factorize_WhenAxesHaveOtherUnits_ChangesOnlyTheVectors()
     {
