@@ -137,13 +137,9 @@ public class PivotedCholeskyTests
     [Fact]
     public void Factorize_WhenTheHalvesDifferWithinTheTolerance_UsesTheLowerOne()
     {
-        // three copies of one value. The entry above the diagonal has lost half of its digits
-        var a = Matrix<double>.From([[1, 1, 1], [1, 1, 1 + 1e-8], [1, 1, 1]]);
+        var factor = PivotedCholesky<double>.Factorize(Matrix<double>.From([[1, 0.501], [0.5, 1]]), 2e-3);
 
-        var factor = PivotedCholesky<double>.Factorize(a, 1e-7);
-
-        Assert.Equal(1, factor.Rank);
-        Assert.Equal([1, 1, 1], factor.Multiply([1]).ToArray());
+        AssertRebuilds(Matrix<double>.From([[1, 0.5], [0.5, 1]]), factor, 1e-15);
     }
 
     [Theory]

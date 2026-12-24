@@ -252,6 +252,18 @@ public class KalmanFilterTests
     }
 
     [Fact]
+    public void NormalizedInnovationSquared_WhenTimePasses_IsStillThatOfTheLastReading()
+    {
+        var level = new KalmanFilter([5], One);
+
+        level.Update([7], One, One);
+        level.Predict(One, One);
+
+        // 2 more than expected, with a variance of 1 + 1
+        Assert.Equal(2, level.NormalizedInnovationSquared, 1e-15);
+    }
+
+    [Fact]
     public void NormalizedInnovationSquared_WhenTheSquareOfTheErrorOverflows_IsStillRight()
     {
         var level = new KalmanFilter([0], 1e300 * One);

@@ -329,6 +329,16 @@ public class MultivariateNormalTests
     }
 
     [Fact]
+    public void FromSubtraction_WhenTheHalvesDifferByMoreThanItsRounding_Throws()
+    {
+        // up to 1e-12 of the variances before
+        var covariance = Matrix<double>.From([[1e-10, 1.2e-12], [0, 1e-10]]);
+
+        Assert.Throws<ArgumentException>(
+            "covariance", () => MultivariateNormal.FromSubtraction([0, 0], covariance, [1, 1]));
+    }
+
+    [Fact]
     public void Constructor_WhenGivenInverses_TakesTheMeanOfTheHalves()
     {
         for (var seed = 0; seed < 100; seed++)
