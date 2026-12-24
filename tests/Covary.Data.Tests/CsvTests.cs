@@ -130,6 +130,17 @@ public class CsvTests
     }
 
     [Fact]
+    public void Read_WhenTheRecordsAreReadTwice_ThrowsAskingForAList()
+    {
+        var times = Csv.Read(new StringReader("time\n5\n6\n"), row => row.Double("time"));
+
+        Assert.Equal(5, times.First());
+        var error = Assert.Throws<InvalidOperationException>(() => times.Sum());
+
+        Assert.Equal("These records can be read only once. Call ToList() first", error.Message);
+    }
+
+    [Fact]
     public void Read_WhenALaterRecordIsBad_ReturnsTheRecordsBeforeIt()
     {
         var times = Csv.Read(new StringReader("time\n5\nbad\n"), row => row.Double("time"));
