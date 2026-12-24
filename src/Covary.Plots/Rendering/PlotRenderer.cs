@@ -274,5 +274,7 @@ internal sealed partial class PlotRenderer
 
     private string Point(double x, double y) => $"{Number(_area.MapX(x))} {Number(_area.MapY(y))}";
 
+    private static string Pixel((double X, double Y) pixel) => $"{Number(pixel.X)} {Number(pixel.Y)}";
+
     private static string Pixel(Vector2 pixel) => $"{Number(pixel.X)} {Number(pixel.Y)}";
 }

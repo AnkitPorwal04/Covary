@@ -23,12 +23,13 @@ internal sealed partial class PlotRenderer
     {
         foreach (var run in series.Runs())
         {
-            var points = series.X[run].Zip(series.Upper[run], Point).ToArray();
+            var points = _area.MapLine(series.X[run].Zip(series.Upper[run]));
+            if (points.Count == 0) continue;
 
             // M moves to the first point, and each L draws a straight line to the next
             // a point between two gaps has no neighbour, so a thicker line back to itself with round ends makes a dot
-            if (points.Length == 1) DrawStroke($"M{points[0]}L{points[0]}", series.Color, width: 5);
-            else DrawStroke("M" + string.Join("L", points), series.Color);
+            if (points.Count == 1) DrawStroke($"M{Pixel(points[0])}L{Pixel(points[0])}", series.Color, width: 5);
+            else DrawStroke("M" + string.Join("L", points.Select(Pixel)), series.Color);
         }
     }
 
@@ -53,10 +54,11 @@ internal sealed partial class PlotRenderer
             //   l0 <- l1 <- l2
             //
             // going left to right both times would cross the band and fill the shape of a bow tie
-            var top = series.X[run].Zip(series.Upper[run], Point);
-            var bottom = series.X[run].Zip(series.Lower[run], Point).Reverse();
+            var top = series.X[run].Zip(series.Upper[run]);
+            var bottom = series.X[run].Zip(series.Lower[run]).Reverse();
+            var outline = _area.MapLine(top.Concat(bottom), closed: true);
 
-            DrawFill("M" + string.Join("L", top.Concat(bottom)) + "Z", series.Color);
+            if (outline.Count > 0) DrawFill("M" + string.Join("L", outline.Select(Pixel)) + "Z", series.Color);
         }
     }
 

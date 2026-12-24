@@ -184,6 +184,51 @@ public class PlotShapeTests
         Assert.Equal(Draw(here).Frame, Draw(there).Frame);
     }
 
+    [Theory]
+    [InlineData(1e3)]
+    [InlineData(1e12)]
+    public void Marks_WhenTheyReachFarOutside_KeepTheirDirection(double far)
+    {
+        // y = x / 2 through the figure, as a line, a segment, an arrow and the lower edge of two areas
+        var plot = SquarePlot();
+        plot.Line([0, far], [0, far / 2]);
+        plot.Segment((far, far / 2), (0, 0));
+        plot.Arrow((-2 * far, -far), (4, 2));
+        plot.FillBetween([0, far], [0, far / 2], [far, far]);
+        plot.Polygon([(0, 0), (far, far / 2), (0, far)], PlotColor.Apricot);
+
+        var figure = Draw(plot);
+
+        // each unit is 10 pixels and y = 0 is at 100, so x + 2y = 200 all along it, and less above it
+        // both numbers are rounded to 0.01
+        Assert.Equal(3, figure.Lines.Length);
+        Assert.All(figure.Lines.SelectMany(line => line.Chunk(2)), point => Assert.Equal(200, Sum(point), 0.016));
+
+        double[][] band = [.. Assert.Single(figure.Bands).Chunk(2)];
+        var corners = Corners(figure.Shapes("polygon").Last());
+        double[][] polygon = [.. corners.Select(corner => new[] { corner.X, corner.Y })];
+        Assert.All([band, polygon], area =>
+        {
+            Assert.Equal(2, area.Count(point => Math.Abs(Sum(point) - 200) < 0.016));
+            Assert.All(area, point => Assert.True(Sum(point) < 200.016));
+        });
+
+        static double Sum(double[] point) => point[0] + 2 * point[1];
+    }
+
+    [Fact]
+    public void Marks_WhenTheyAreFarOutside_AreLeftOut()
+    {
+        var plot = SquarePlot();
+        plot.Line([1e3, 1e4], [1e3, 1e4]);
+        plot.Segment((1e3, 0), (1e3, 10));
+        plot.Arrow((1e3, 0), (1e3, 10));
+        plot.FillBetween([1e3, 1e4], [0, 0], [1, 1]);
+        plot.Polygon([(1e3, 0), (1e4, 0), (1e4, 1)]);
+
+        Assert.Empty(Assert.Single(Draw(plot).Shapes("svg")).Elements());
+    }
+
     [Fact]
     public void Scatter_WhenOnlyOneAxisHasLimits_LeavesThemAsTheyAre()
     {
