@@ -12,9 +12,9 @@ namespace Covary.Numerics;
 /// </summary>
 /// <remarks>
 /// The fault is https://github.com/dotnet/runtime/issues/138268, in .NET 10 and 11. The repair is in .NET itself, so a
-/// program on an older patch keeps the fault. Delete this class, and use TensorPrimitives again, only when such patches
-/// are no longer in use. MatrixCollectionTests notices the fault. Methods that only read, such as TensorPrimitives.Dot,
-/// do not have it.
+/// program on an older patch keeps the fault. Only when such patches are no longer in use, go back to TensorPrimitives,
+/// which has all of these but Rotate. MatrixCollectionTests notices the fault. Methods that only read, such as
+/// TensorPrimitives.Dot, do not have it.
 /// </remarks>
 internal static class Entries
 {
