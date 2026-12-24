@@ -322,6 +322,43 @@ public class GaussianProcessTrainerTests
     }
 
     [Fact]
+    public void Train_WhenGivenSeveralStarts_ListsTheScoreOfEachAndWhichOneWon()
+    {
+        // one observation y = 1 has -score = 1/2 * (1 / t + log(t) + log(2 * pi)), where t = variance + noise
+        double[] totals = [4, 1, 0.25];
+        GaussianProcess[] starts = [.. totals.Select(t => new GaussianProcess(new Rbf(1, t / 2), t / 2))];
+
+        var result = new GaussianProcessTrainer(StayAtStart).Train([0], [1], starts);
+
+        Assert.Equal(1, result.BestStart);
+        Assert.Same(result.Optimization, result.Starts[1].Optimization);
+        Assert.All(totals.Zip(result.Starts), pair =>
+        {
+            var (t, start) = pair;
+            var expected = 0.5 * (1 / t + Math.Log(t) + Math.Log(2 * Math.PI));
+
+            Assert.Equal(expected, start.Optimization!.Value, precision: 12);
+            Assert.Null(start.Failure);
+        });
+    }
+
+    [Fact]
+    public void Train_WhenAStartFails_SaysWhyInItsPlace()
+    {
+        // the first two are left out: one has too little noise, and the other gets a value of NaN
+        GaussianProcess[] starts = [TooLittleNoise, new(new Rbf(1, 2), 2), new(new Rbf(1, 0.5), 0.5)];
+        var optimizer = new StayAndAdd(logSettings => logSettings[2] > 0 ? double.NaN : 0);
+
+        var result = new GaussianProcessTrainer(optimizer).Train([0, 0], [1, 2], starts);
+
+        Assert.Equal(2, result.BestStart);
+        Assert.Contains("far from what the model expects", result.Starts[0].Failure);
+        Assert.Contains("was not finite", result.Starts[1].Failure);
+        Assert.Null(result.Starts[1].Optimization);
+        Assert.Null(result.Starts[2].Failure);
+    }
+
+    [Fact]
     public void Train_WhenEveryStartFailsNumerically_ThrowsCalculationException()
     {
         var trainer = new GaussianProcessTrainer(StayAtStart);
