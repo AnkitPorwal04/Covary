@@ -225,6 +225,19 @@ public class KalmanFilterTests
     }
 
     [Fact]
+    public void NormalizedInnovationSquared_WhenNothingWasRead_IsNaNAndNotAPerfectZero()
+    {
+        var level = new KalmanFilter([5], One);
+        Assert.Equal(double.NaN, level.NormalizedInnovationSquared);
+
+        level.Predict(One, One);
+        Assert.Equal(double.NaN, level.NormalizedInnovationSquared);
+
+        level.Update([5], One, One); // exactly what was expected
+        Assert.Equal(0, level.NormalizedInnovationSquared);
+    }
+
+    [Fact]
     public void NormalizedInnovationSquared_WhenTheSquareOfTheErrorOverflows_IsStillRight()
     {
         var level = new KalmanFilter([0], 1e300 * One);
