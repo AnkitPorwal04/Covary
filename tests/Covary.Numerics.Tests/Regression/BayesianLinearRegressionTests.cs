@@ -1,6 +1,7 @@
 using Covary.Numerics.Distributions;
 using Covary.Numerics.LinearAlgebra;
 using Covary.Numerics.Regression;
+using Covary.Numerics.SpecialFunctions;
 using static Covary.Numerics.Tests.LinearAlgebra.MatrixAssertions;
 
 namespace Covary.Numerics.Tests.Regression;
@@ -87,6 +88,52 @@ public class BayesianLinearRegressionTests
         Assert.Equal(expected, fit.Slope(0).StandardDeviation, 1e-11);
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    [InlineData(100)]
+    public void Answers_WhenThePriorHasAnyWidth_AgreeWithAnIntegralOverTheSlope(int points)
+    {
+        var random = new Random(points);
+        foreach (var width in new[] { 0.02, 1, 1e3, 1e9 })
+        {
+            for (var trial = 0; trial < 3; trial++)
+            {
+                var prior = Normal.FromStandardDeviation(2, width);
+                double[] x = StandardNormal.Sample(random, points);
+                double[] y = [.. x.Select(value => 5 + 2 * value + StandardNormal.Sample(random))];
+
+                var fit = BayesianLinearRegression.Fit(x, y, prior);
+                var (mean, deviation, next, logEvidence) = IntegrateOverSlope(x, y, prior);
+                var others = IntegrateOverSlope(x[1..], y[1..], prior).LogEvidence;
+
+                Assert.Equal(0, (fit.Slope(0).Mean - mean) / deviation, 1e-10);
+                Assert.Equal(1, fit.Slope(0).StandardDeviation / deviation, 1e-10);
+                Assert.Equal(1, fit.PredictObservation(3).StandardDeviation / next, 1e-10);
+                Assert.Equal(logEvidence, fit.LogEvidence, 1e-10);
+                Assert.Equal(logEvidence - others, fit.LeaveOneOut()[0], 1e-10);
+                Assert.InRange(fit.Slope(0).CumulativeProbability(1e12), 1 - 1e-12, 1);
+                Assert.InRange(fit.Slope(0).ProbabilityAbove(-1e12), 1 - 1e-12, 1);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 1e9, 0.3168272264091606, 1.050991384835744)]
+    [InlineData(1e9, 1, 0.2074761343425148, 0.4156430584893941)]
+    public void StandardDeviation_WhenOneOfTwoPriorsIsWide_AgreesWithMpmath(
+        double first, double second, double expectedFirst, double expectedSecond)
+    {
+        // a sum over the noise with 40 digits, as above
+        var x = Matrix<double>.FromColumns(Hours, [0, 1, 1, 0, 1]);
+        var priors = new[] { Normal.FromStandardDeviation(0, first), Normal.FromStandardDeviation(0, second) };
+        var fit = BayesianLinearRegression.Fit(x, [5.1, 7.2, 9.0, 11.1, 12.3], priors);
+
+        Assert.Equal(expectedFirst, fit.Slope(0).StandardDeviation, 1e-10);
+        Assert.Equal(expectedSecond, fit.Slope(1).StandardDeviation, 1e-10);
+    }
+
     [Fact]
     public void Slope_WhenOnePriorIsAMillionTimesWider_StillLearnsTheOther()
     {
@@ -114,7 +161,8 @@ public class BayesianLinearRegressionTests
 
         Assert.Equal(0.34829465062767, fit.Slope(0).CumulativeProbability(0), 1e-10);
         Assert.Equal(0.00064613425398332, fit.Slope(0).ProbabilityAbove(7.9), 1e-10);
-        Assert.Equal(13.546000423897, fit.NoiseStandardDeviation, 1e-6);
+        Assert.Equal(13.546000423897, fit.NoiseStandardDeviation, 1e-10);
+        Assert.Equal(1.0464804241397, fit.Slope(0).StandardDeviation, 1e-10);
         Assert.Equal(-11.774628359729, fit.LogEvidence, 1e-10);
     }
 
@@ -209,6 +257,19 @@ public class BayesianLinearRegressionTests
     }
 
     [Fact]
+    public void LeaveOneOut_WhenOnlyTheFarPointRulesOutALargeNoise_CountsItForTheOthers()
+    {
+        // a prior of 0 +- 1 denies a slope of 8. Twelve points near 0 could also have a small slope and much noise, and
+        // only the one at 1000 rules that out. Expected value from mpmath, as the evidence of 13 points over that of 12
+        double[] x = [.. Enumerable.Range(1, 12), 1000];
+        double[] y = [.. x.Select((value, i) => 8 * value + i % 3 - 1)];
+
+        var left = BayesianLinearRegression.Fit(x, y, StandardNormal).LeaveOneOut();
+
+        Assert.Equal(-5.36189309207805, left[12], 1e-10);
+    }
+
+    [Fact]
     public void Fit_WhenThePointsAreOnALine_Throws()
     {
         var prior = Normal.FromStandardDeviation(1, 1);
@@ -263,6 +324,41 @@ public class BayesianLinearRegressionTests
         Assert.Throws<ArgumentOutOfRangeException>("input", () => fit.Slope(1));
         Assert.Throws<ArgumentException>("weights", () => fit.Combination([1, 2]));
         Assert.Throws<ArgumentException>("x", () => fit.Predict([1, 2]));
+    }
+
+    /// <summary>
+    /// The other order of the two integrals. That over the noise is known: with the sum of squares r around a line of
+    /// slope b, it goes as (r / 2)^(-d / 2) for d = n - 1, and noise^2 has the mean r / (d - 2).
+    /// </summary>
+    private static (double Mean, double Deviation, double NextDeviation, double LogEvidence) IntegrateOverSlope(
+        double[] x, double[] y, Normal prior)
+    {
+        var (meanX, meanY, d) = (x.Average(), y.Average(), x.Length - 1);
+        var spread = x.Sum(value => (value - meanX) * (value - meanX));
+        var closest = x.Zip(y, (a, b) => (a - meanX) * (b - meanY)).Sum() / spread;
+        var smallest = x.Zip(y, (a, b) => Math.Pow(b - meanY - closest * (a - meanX), 2)).Sum();
+
+        // b = closest + scale * sinh(u) has small steps near the closest slope and reaches a prior of any width
+        const double step = 1.0 / 256;
+        var scale = Math.Sqrt(smallest / spread);
+        var nodes = Enumerable.Range(-30 * 256, 60 * 256).Select(i =>
+        {
+            var b = closest + scale * Math.Sinh(i * step);
+            var r = smallest + spread * (b - closest) * (b - closest);
+            return (b, r, Log: prior.LogDensity(b) - d / 2.0 * Math.Log(r / 2) + Math.Log(scale * Math.Cosh(i * step)));
+        }).ToArray();
+        var largest = nodes.Max(node => node.Log);
+        var total = nodes.Sum(node => Math.Exp(node.Log - largest));
+        double Mean(Func<double, double, double> value) =>
+            nodes.Sum(node => Math.Exp(node.Log - largest) / total * value(node.b, node.r));
+
+        var mean = Mean((b, _) => b);
+        var variance = Mean((b, _) => (b - mean) * (b - mean));
+        var next = (1 + 1.0 / x.Length) * Mean((_, r) => r / (d - 2)) + (3 - meanX) * (3 - meanX) * variance;
+        var logEvidence = largest + Math.Log(total * step / 2) + GammaFunction.Log(d / 2.0)
+            - (d * Math.Log(2 * Math.PI) + Math.Log(x.Length)) / 2;
+
+        return (mean, Math.Sqrt(variance), Math.Sqrt(next), logEvidence);
     }
 
     private static Normal[] Repeat(Normal prior, int count) => [.. Enumerable.Repeat(prior, count)];
