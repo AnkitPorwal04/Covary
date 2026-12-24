@@ -16,6 +16,7 @@ public static class Csv
     /// <remarks>
     /// A field is missing if it is empty, or if its whole text is in missing, such as n/a. An empty field in quotes is
     /// an empty string, unless "" is in missing.
+    /// A blank line is an error, but in a file with one column it is a record with a missing field.
     /// Errors count the header as record 1. A line break inside quotes does not start a new record.
     /// A column is looked up when a record asks for it, so a file with no records gives no error for one it lacks.
     /// </remarks>
