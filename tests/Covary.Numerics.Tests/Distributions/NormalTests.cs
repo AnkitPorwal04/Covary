@@ -1,4 +1,5 @@
 using Covary.Numerics.Distributions;
+using Covary.Numerics.LinearAlgebra;
 using static Covary.Numerics.Tests.Distributions.SamplingAssertions;
 
 namespace Covary.Numerics.Tests.Distributions;
@@ -288,9 +289,45 @@ public class NormalTests
     }
 
     [Fact]
+    public void Sample_WhenGivenACount_DrawsNeighboursThatAreIndependent()
+    {
+        // draws 0 and 1 share a random point, and so do 2 and 3
+        const int Pairs = 100_000;
+        var draws = Normal.FromStandardDeviation(3, 2).Sample(new Random(1), 2 * Pairs);
+        var pairs = draws.Chunk(2).Select(pair => Vector<double>.From(pair)).ToArray();
+
+        AssertMeanAndCovariance(Vector<double>.From([3, 3]), Matrix<double>.From([[4, 0], [0, 4]]), pairs);
+
+        // a covariance of 0 does not rule out that both are far from the mean together. Then more than 0.3173^2 of the
+        // pairs would have both more than a standard deviation away
+        var bothFar = pairs.Count(pair => Math.Abs(pair[0] - 3) > 2 && Math.Abs(pair[1] - 3) > 2);
+        AssertShare(0.317311 * 0.317311, bothFar, Pairs);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void Sample_WhenGivenACount_ReturnsThatMany(int count)
+    {
+        var draws = Standard.Sample(new Random(1), count);
+
+        Assert.Equal(count, draws.Length);
+        Assert.DoesNotContain(0, draws); // a place that was missed
+    }
+
+    [Fact]
+    public void Sample_WhenCountIsNegative_ThrowsArgumentOutOfRangeException()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("count", () => Standard.Sample(new Random(1), -1));
+    }
+
+    [Fact]
     public void Sample_WhenVarianceIsZero_ReturnsTheMean()
     {
         Assert.Equal(3, Normal.FromVariance(3, 0).Sample(new Random(1)));
+        Assert.Equal([3, 3, 3], Normal.FromVariance(3, 0).Sample(new Random(1), 3));
     }
 
     [Fact]
