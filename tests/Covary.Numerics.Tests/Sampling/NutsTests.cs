@@ -282,8 +282,8 @@ public class NutsTests
             WithGradient(p => -p[0] * p[0] / 2 - Variable.Pow(p[1] * Variable.Exp(-p[0]), 2) / 2 - p[0]),
             [0, 0], [1, 1], new Random(1), targetAcceptance: 0.8).Values(p => p[0]);
 
-        // the normal has 0.159 below -1. For 20 seeds this was 0.103 to 0.226, and 0.052 to 0.094 for a chain that goes
-        // on changing its step after the warm-up. Shorter steps would hide the difference
+        // the normal has 0.159 below -1. For 20 seeds this was 0.103 to 0.226, and 0.052 to 0.094 for a chain whose
+        // step goes on changing by as much after the warm-up. Shorter steps would hide the difference
         Assert.InRange(x.Count(value => value < -1) / (double)x.Length, 0.1, 0.24);
 
         // where a chain stays, the same draw counts again. Leaving it out would favour the places that are easy to
