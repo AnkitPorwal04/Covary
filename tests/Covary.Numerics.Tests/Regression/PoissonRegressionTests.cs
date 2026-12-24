@@ -12,6 +12,7 @@ public class PoissonRegressionTests
     // the last step moves the line by less than 1e-5, and leaves about the square of that
     // the standard errors belong to the line before that step, so they have about 5 digits
     private const double Tolerance = 1e-8;
+    private const int Samples = 1_000;
 
     [Fact]
     public void Fit_WhenGivenTwoGroups_FindsTheirMeansAndTheRatio()
@@ -389,8 +390,6 @@ public class PoissonRegressionTests
         Assert.Equal(16, fit.Predict(1), Tolerance);
         Assert.Equal(interval, fit.ConfidenceIntervalForSlope(0, 0.95));
     }
-
-    private const int Samples = 1_000;
 
     /// <summary>
     /// How many 95% intervals contain the true slope, and the true mean at 1, for samples of 60 counts with the mean

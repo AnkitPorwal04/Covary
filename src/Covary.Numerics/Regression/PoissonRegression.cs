@@ -58,7 +58,7 @@ public sealed class PoissonRegression
     /// </summary>
     /// <remarks>
     /// For counts that vary four times as much as a Poisson it is about 4, and a 95% interval that takes them for a
-    /// Poisson contains the true slope in only about 70% of samples. A little above 1 is chance: for a Poisson and 50
+    /// Poisson contains the true slope in only two of three samples. A little above 1 is chance: for a Poisson and 50
     /// points, it is above 1.4 in only a few percent of samples.
     /// </remarks>
     public double Dispersion { get; }
@@ -193,8 +193,9 @@ public sealed class PoissonRegression
     // ----- how sure we are of the curve ------
 
     /// <summary>
-    /// How far the slope of an input is likely to be from the true one: about the standard deviation it would have if
-    /// we could draw y again many times. Inputs are counted from 0.
+    /// How far the slope of an input is likely to be from the true one, if the counts vary as a Poisson does: about the
+    /// standard deviation it would have if we could draw y again many times. After <see cref="AsQuasiPoisson"/> it
+    /// allows for <see cref="Dispersion"/>. Inputs are counted from 0.
     /// </summary>
     public double StandardErrorOfSlope(int input) => ErrorScale * _line.StandardErrorOfSlope(input);
 
