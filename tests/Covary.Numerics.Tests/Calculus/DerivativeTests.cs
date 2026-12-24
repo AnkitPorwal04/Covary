@@ -93,11 +93,8 @@ public class DerivativeTests
     {
         var error = Assert.Throws<CalculationException>(
             () => Derivative.At(x => LineOfGaps(gaps, x), 0, largestStep: 1));
-        var hidden = double.Parse(
-            error.Message.Split("as large as ")[1].Split(". Take")[0], CultureInfo.InvariantCulture);
-
         // the message keeps 2 digits. Rounding can add 80 epsilons of f, which are 120 gaps here
-        Assert.InRange(hidden * 4096, 0.95 * gaps, 1.05 * (gaps + 121));
+        Assert.InRange(HiddenSlope(error) * 4096, 0.95 * gaps, 1.05 * (gaps + 121));
     }
 
     /// <summary>1.5 * 2^40 + slope * x, where largestStep = 1 moves f by a whole number of gaps, 2^-12 each.</summary>
@@ -206,9 +203,11 @@ public class DerivativeTests
     {
         // the slope between -step and step would be 0
         var error = Assert.Throws<CalculationException>(() => Derivative.At(Math.Abs, 0, largestStep: 1));
+        var beside1 = Assert.Throws<CalculationException>(() => Derivative.At(x => 1 + Math.Abs(x), 0, largestStep: 1));
 
         Assert.Contains("-1 from the left and 1 from the right", error.Message);
         Assert.Contains("corner", error.Message);
+        Assert.Contains("-1 from the left and 1 from the right", beside1.Message);
     }
 
     [Fact]
@@ -261,6 +260,41 @@ public class DerivativeTests
 
             Assert.Equal(slope, line, 2e-14);
             Assert.Equal(slope * Math.Exp(x / 10) / 3, curve, 4e-14);
+        }
+    }
+
+    [Theory]
+    [InlineData(1e7)]
+    [InlineData(1e8)]
+    [InlineData(3e8)]
+    public void At_WhenRoundingHidesASlopeNearAMinimum_SaysHowLargeItCouldBe(double height)
+    {
+        // the slope of x^2 at 1e-7 is 2e-7. That of 1/8 to the side is far larger, but it is not the answer
+        foreach (var x in new[] { 0, 1e-7, -1e-7 })
+        {
+            var error = Assert.Throws<CalculationException>(
+                () => Derivative.At(u => height + u * u, x, largestStep: 1));
+
+            Assert.InRange(HiddenSlope(error), 2 * Math.Abs(x), 2e-13 * height);
+        }
+    }
+
+    [Fact]
+    public void At_WhenFewerThanFourDigitsAreClear_Throws()
+    {
+        // for a step of 1/8 rounding can move the slope by 1.8e-14, which is 1e-4 of 1.8e-10
+        Assert.Equal(1.8e-10, Derivative.At(x => 1 + 1.8e-10 * x, 0, largestStep: 1), 1.8e-14);
+        AssertDoesNotConverge(x => 1 + 1.7e-10 * x, 0);
+    }
+
+    [Fact]
+    public void At_WhenAFlatFunctionIsNoisy_ReturnsZero()
+    {
+        // sin(u)^2 + cos(u)^2 is 1, give or take a gap between doubles, and (u - 1.3)^n is flat at 1.3
+        for (var n = 6; n <= 20; n++)
+        {
+            Assert.Equal(0, Derivative.At(
+                u => Math.Pow(Math.Sin(u), 2) + Math.Pow(Math.Cos(u), 2) + Math.Pow(u - 1.3, n), 1.3, largestStep: 1));
         }
     }
 
@@ -380,6 +414,10 @@ public class DerivativeTests
 
         Assert.Contains("do not converge", error.Message);
     }
+
+    /// <summary>The largest slope that rounding could hide, as the message says it.</summary>
+    private static double HiddenSlope(CalculationException error) =>
+        double.Parse(error.Message.Split("as large as ")[1].Split(". Take")[0], CultureInfo.InvariantCulture);
 
     /// <summary>Within a billionth of the exact slope, whatever its size.</summary>
     private static void AssertRelative(double expected, double actual) => Assert.Equal(1, actual / expected, 1e-9);

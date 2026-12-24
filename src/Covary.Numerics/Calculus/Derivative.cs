@@ -28,9 +28,9 @@ public static class Derivative
     /// that far out.
     /// </param>
     /// <remarks>
-    /// Detail finer than about an eighth of largestStep can be missed. A slope close to 0 keeps fewer digits: 7 if
-    /// it is 1e-8 * |f(x)| / largestStep, and below 2e-10 of the same it is lost in the rounding of f, which throws. It
-    /// is given as 0 only if f moves by at most two gaps between doubles, or is flatter at x than a parabola.
+    /// Detail finer than about an eighth of largestStep can be missed. A slope that is small beside f(x) keeps
+    /// fewer digits: 7 at 1e-8 * |f(x)| / largestStep, 4 at 2e-10 of it, and less usually throws. It is given as 0 if f
+    /// moves by at most two gaps between doubles, or if rounding hides it and slopes further out are 1e7 times larger.
     /// <para>
     /// Calculate f in double, and without large numbers that cancel: rounding can hide the slope of a float, or of
     /// 1e9 + sin(x) - 1e9. This usually throws, but the estimates can agree by accident, and then the slope is wrong
@@ -63,7 +63,6 @@ public static class Derivative
         var largestChange = 0.0; // the furthest that any value of f has been from f(x)
         var steepest = new double[MostSteps]; // the steeper side at each step, before extrapolation
         var lastVisible = 0; // the shortest step where f moved by clearly more than its rounding error
-        double? slopeBesideRounding = null;
         double? largestHidden = null; // set if rounding could hide a slope as large as this
         double[] left = [];
         double[] right = [];
@@ -91,20 +90,20 @@ public static class Derivative
             var largestValue = Math.Abs(valueAtX) + largestChange;
             if (largestChange <= 2 * (Math.BitIncrement(largestValue) - largestValue)) return 0;
 
-            // extrapolation makes the rounding error of a slope up to 8 times larger
-            var slope = (left[^1] + right[^1]) / 2;
-            var slopeError = 10 * roundingError / step;
-            var isClear = slopeError <= AccuracyBesideRounding * steepest[i];
-            if (i + 1 == FewestSteps && !isClear) largestHidden = steepest[i] + slopeError;
-
-            // 1 + 1e-8 * x changes by 1e-9 for a step of 1/8, which leaves 7 of its 16 digits for the slope. A shorter
-            // step leaves fewer, so keep the first slope where the estimates agree as well as rounding lets them. In
-            // the last half of the steps, below a thousandth of the first, that is more often ripples than a slope
-            if (i < MostSteps / 2 && isClear && HaveConverged(previousLeft, left, previousRight, right, slopeError))
-                slopeBesideRounding ??= slope;
-
             // entry 0 is the slope before extrapolation. Measure the error relative to that, as the derivative can be 0
+            var slope = (left[^1] + right[^1]) / 2;
             var allowed = Math.Max(allowedError, Accuracy * steepest[i]);
+
+            // 1 + 1e-8 * x changes by 1e-9 for a step of 1/8, which leaves 7 of its 16 digits for the slope, and a
+            // shorter step leaves fewer. Extrapolation makes the rounding error up to 8 times larger
+            // below a thousandth of the first step, estimates that agree are more often ripples of f than its slope
+            var slopeError = 10 * roundingError / step;
+            if (i < MostSteps / 2)
+            {
+                if (slopeError <= AccuracyBesideRounding * Math.Abs(slope)) allowed = Math.Max(allowed, slopeError);
+                else if (HaveConverged(previousLeft, left, previousRight, right, slopeError))
+                    largestHidden ??= Math.Abs(slope) + slopeError;
+            }
 
             // dividing by a shorter step makes rounding matter more, and then agreement proves nothing
             // go on, as 1 + x^3 - x is 1 at -1, 0 and 1: for a step of 1 its slope at 0 is 0, which allows no error
@@ -112,8 +111,6 @@ public static class Derivative
 
             if (HaveConverged(previousLeft, left, previousRight, right, allowed)) return slope;
         }
-
-        if (slopeBesideRounding is { } found) return found;
 
         // x^20 is so flat at 0 that its slopes shrink faster than extrapolation forgets the longer steps. Halving the
         // step divides the slope of x^n by 2^(n - 1), so 12 halvings divide it by 2^24, 17 million, if n is 3, and by
