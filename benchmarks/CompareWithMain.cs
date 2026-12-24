@@ -52,7 +52,7 @@ for (var round = 0; round < rounds; round++)
 // a table of 12 has such a row in 1 run of 11, so a small difference needs a second run
 Console.WriteLine($"{processor}. Below 1 the branch is faster.");
 Console.WriteLine($"Trust it if all {rounds} rounds agree and the ratio is more than a few percent from 1.\n");
-Console.WriteLine("| Benchmark | main, ns | branch, ns | ratio | lowest to highest |");
+Console.WriteLine("| Benchmark | before, ns | branch, ns | ratio | lowest to highest |");
 Console.WriteLine("| --- | ---: | ---: | ---: | --- |");
 foreach (var name in times[main][0].Keys)
 {
