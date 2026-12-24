@@ -69,6 +69,10 @@ public class PlotTests
 
             plot.Save(path, width: 400, height: 300);
             Assert.Equal(plot.ToSvg(400, 300), File.ReadAllText(path));
+
+            // a plot that cannot be drawn leaves the file as it was
+            Assert.Throws<InvalidOperationException>(() => new Plot().Save(path));
+            Assert.Equal(plot.ToSvg(400, 300), File.ReadAllText(path));
         }
         finally
         {
