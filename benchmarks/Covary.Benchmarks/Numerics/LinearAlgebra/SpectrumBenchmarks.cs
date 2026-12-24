@@ -3,7 +3,7 @@ using Covary.Numerics.LinearAlgebra;
 
 namespace Covary.Benchmarks.Numerics.LinearAlgebra;
 
-/// <summary>The eigenvalues of a symmetric matrix, and the singular values of a square one, with their vectors.</summary>
+/// <summary>The eigenvalues of a symmetric matrix and the singular values of a square one, with vectors.</summary>
 public class SpectrumBenchmarks
 {
     private Matrix<double> _square = null!;

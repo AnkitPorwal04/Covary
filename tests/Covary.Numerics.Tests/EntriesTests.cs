@@ -5,7 +5,7 @@ public class EntriesTests
     [Fact]
     public void Rotate_WhenGivenAnyLength_RotatesEveryPoint()
     {
-        // a quarter of a turn sends (x, y) to (-y, x). A processor takes 2 to 8 doubles at once, and the rest one by one
+        // a quarter of a turn sends (x, y) to (-y, x). 2 to 8 doubles go at once, and the rest one by one
         for (var length = 0; length <= 20; length++)
         {
             var x = Enumerable.Range(1, length).Select(i => (double)i).ToArray();
