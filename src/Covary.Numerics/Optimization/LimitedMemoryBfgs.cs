@@ -11,6 +11,8 @@ namespace Covary.Numerics.Optimization;
 /// <remarks>
 /// Converged means that the norm of the gradient is at most the tolerance, so scale the tolerance with the objective.
 /// It stops in the nearest valley. If there are many, <see cref="DifferentialEvolution"/> searches a whole box.
+/// If the objective throws a CalculationException at every length of a step, the search ends with NoFurtherProgress,
+/// and the message is lost.
 /// </remarks>
 public sealed class LimitedMemoryBfgs<T> : IGradientOptimizer<T>
     where T : System.Numerics.IFloatingPointIeee754<T>
