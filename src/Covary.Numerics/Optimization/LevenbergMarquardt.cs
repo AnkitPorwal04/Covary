@@ -139,20 +139,7 @@ internal static class LevenbergMarquardt
         var rounding = 1000 * ofValues + 10 * ofParameters;
         if ((jacobian * step).SquaredNorm > rounding * residuals.Norm) throw NotConverged(parameters);
 
-        // in a * exp(-b * x) + 10000, an a of 1e-13 is lost when the sum is rounded, so b does nothing. Move each
-        // parameter until the curve moves by one rounding. A column that changes by more than its own length is only
-        // rounding too, and could just as well be 0
-        for (var j = 0; j < parameters.Length; j++)
-        {
-            var moved = parameters[..];
-            moved[j] += (ofValues + ofParameters) / jacobian.Column(j).Norm;
-            var change = Jacobian.At(curve, moved) - jacobian;
-
-            for (var k = 0; k < parameters.Length; k++)
-            {
-                if (change.Column(k).Norm > jacobian.Column(k).Norm) throw NotDistinct(k, parameters);
-            }
-        }
+        CheckSettled(curve, parameters, jacobian, ofValues + ofParameters);
 
         // |r| is flat at its minimum, so it only shows half of the digits of the parameters. This step finds the rest
         var answer = parameters + step;
@@ -177,6 +164,41 @@ internal static class LevenbergMarquardt
         if (answerResiduals.Norm <= residuals.Norm * (1 + 1e-4)) return (parameters, residuals, qr);
 
         throw NotConverged(parameters);
+    }
+
+    /// <summary>
+    /// Refuses parameters that only rounding settles. In a * exp(-b * x) + 10000, an a of 1e-13 is lost when the sum
+    /// is rounded, so b does nothing.
+    /// </summary>
+    private static void CheckSettled(
+        Func<Vector<Dual>, Vector<Dual>> curve,
+        Vector<double> parameters,
+        Matrix<double> jacobian,
+        double rounding)
+    {
+        // move each parameter up until the curve moves by one rounding. A column that changes by more than its own
+        // length is only rounding too, and could just as well be 0. Then a move down changes it as well. If it does
+        // not, the curve bends at one of the points, as in max(0, b - x) with b = 2 and a point at 2
+        for (var j = 0; j < parameters.Length; j++)
+        {
+            var distance = rounding / jacobian.Column(j).Norm;
+            var up = Change(j, distance);
+
+            for (var k = 0; k < parameters.Length; k++)
+            {
+                var length = jacobian.Column(k).Norm;
+                if (up.Column(k).Norm > length && Change(j, -distance).Column(k).Norm > length / 2)
+                    throw NotDistinct(k, parameters);
+            }
+        }
+
+        Matrix<double> Change(int parameter, double distance)
+        {
+            var moved = parameters[..];
+            moved[parameter] += distance;
+
+            return Jacobian.At(curve, moved) - jacobian;
+        }
     }
 
     private static void CheckFiniteStart(Vector<double> values)

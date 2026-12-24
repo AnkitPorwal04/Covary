@@ -495,6 +495,27 @@ public class NonlinearRegressionTests
         AssertClose([1, 2, 4], fit.Parameters, 1e-12);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Fit_WhenABendLiesOnThePointWithTheSmallestError_FindsIt(double bend)
+    {
+        // down to 0 at the bend, and flat from there. The error is 0.1 more than a tenth of y, so the point on the
+        // bend counts more than all those before it. One rounding decides whether it moves with the bend
+        double[] x = [0, 1, 2, 3, 4, 5, 6];
+        double[] y = [.. x.Select(x => 2 * Math.Max(0, bend - x))];
+
+        var fit = NonlinearRegression.Fit(
+            x,
+            y,
+            [.. y.Select(y => 0.1 + y / 10)],
+            (x, p) => x < p[1] ? p[0] * (p[1] - x) : 0 * p[0],
+            [1, bend + 0.3]);
+
+        AssertClose([2, bend], fit.Parameters, 1e-12);
+    }
+
     [Fact]
     public void Fit_WhenTheLastStepMovesABendPastAPoint_FindsIt()
     {
