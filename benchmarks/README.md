@@ -7,10 +7,10 @@
 Commit first, and then name the benchmarks to time. Any part of a name will do that begins after a dot:
 
 ```sh
-dotnet run benchmarks/Compare.cs -- Matrix Fourier
+dotnet run benchmarks/CompareWithMain.cs -- Matrix Fourier
 ```
 
-It times the branch and the point where it left main, in turns, and prints a table with both times and their ratio. On GitHub the machine is quieter, and has an Intel or AMD processor. The name of the branch that you push says what to time:
+It times the branch and the point where it left main, in turns, and prints a table with both times and their ratio. Put the benchmark of a new method in a file of its own: main cannot build that file, so it is left out, and the rest is still timed. On GitHub the machine is quieter, and has an Intel or AMD processor. The name of the branch that you push says what to time:
 
 ```sh
 git push origin HEAD:refs/heads/time/Matrix+Fourier
