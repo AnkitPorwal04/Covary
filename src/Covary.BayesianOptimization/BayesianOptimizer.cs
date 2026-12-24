@@ -58,22 +58,22 @@ public sealed class BayesianOptimizer
     }
 
     /// <summary>
-    /// What to try next. It stays the same until a result comes in. A point that was tried already means that the model
-    /// expects no better one: if your scores have no noise, stop, or try a point of your own. If they have, the repeat
-    /// tells luck from quality.
+    /// What to try next. It stays the same until a result comes in. It can repeat a point, because the model allows for
+    /// noise. If your scores have none, try a point of your own instead, or stop once ExpectedImprovement is small.
     /// </summary>
     public Vector<double> Suggest() => Next.X[..];
 
     /// <summary>
-    /// How much Suggest expects to gain with its point over the best so far, in the units of the score. Stop when that
+    /// How much better than the best so far Suggest expects its point to be, in the units of the score. Stop when that
     /// is too little for you. It is null for the first tries, which are spread evenly, and until two scores differ.
     /// </summary>
     /// <remarks>
-    /// This is the expected improvement: the average gain, where a worse score counts as 0. The best so far is that of
-    /// the model, so a noisy score that was lucky does not count in full. A small gain does not prove that the best is
-    /// found, because the model can miss a narrow peak between the tries.
+    /// This is the average gain, where a worse score counts as 0. The best so far is that of the model, so a noisy
+    /// score that was lucky does not count in full. A small gain does not prove that the best is found: the model can
+    /// miss a narrow peak between the tries, and the gain can grow again after the next score. With noisy scores it
+    /// falls slowly, so limit the number of tries too.
     /// </remarks>
-    public double? ExpectedGain => Next.ExpectedGain;
+    public double? ExpectedImprovement => Next.ExpectedImprovement;
 
     /// <summary>Records the score of a try, whether it was suggested or your own choice.</summary>
     public void Observe(ReadOnlySpan<double> x, double score)
@@ -143,7 +143,7 @@ public sealed class BayesianOptimizer
         var tries = _trials.Count + _failures.Count;
 
         return tries < _firstTries.Rows
-            ? new Suggestion(FromUnit(_firstTries.Row(tries)), ExpectedGain: null)
+            ? new Suggestion(FromUnit(_firstTries.Row(tries)), ExpectedImprovement: null)
             : MostPromising();
     }
 
@@ -160,7 +160,7 @@ public sealed class BayesianOptimizer
             .MaxBy(x => model.Predict(x).Mean)!;
         var best = model.Predict(bestPoint).Mean;
 
-        double LogImprovement(ReadOnlySpan<double> x) => ExpectedImprovement.Log(model.Predict(x), best);
+        double LogImprovement(ReadOnlySpan<double> x) => Improvement.LogExpected(model.Predict(x), best);
 
         // it can have many hills. Asking the model is cheap, so ask at many points and climb from the highest few
         var inputs = _lower.Length;
@@ -254,5 +254,5 @@ public sealed class BayesianOptimizer
         }
     }
 
-    private sealed record Suggestion(Vector<double> X, double? ExpectedGain);
+    private sealed record Suggestion(Vector<double> X, double? ExpectedImprovement);
 }

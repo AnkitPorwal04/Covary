@@ -77,7 +77,7 @@ public class BayesianOptimizerTests
 
         // looking at a prediction, or asking twice, does not change what comes next
         second.Predict([180, 20]);
-        _ = second.ExpectedGain;
+        _ = second.ExpectedImprovement;
         second.Suggest();
 
         Assert.Equal(first.Suggest().ToArray(), second.Suggest().ToArray());
@@ -154,26 +154,26 @@ public class BayesianOptimizerTests
     }
 
     [Fact]
-    public void ExpectedGain_WhenSuggestRepeatsAPoint_ShowsThatNothingBetterIsExpected()
+    public void ExpectedImprovement_WhenSuggestRepeatsAPoint_ShowsThatNothingBetterIsExpected()
     {
         // the lowest is -1.2 at 8, in a narrow dip that the first tries miss. The model settles on 0
         var search = new BayesianOptimizer([0], [10], Goal.Minimize, new PhiloxRandom(seed: 2));
         double Score(double t) => 0.1 * t - 2 * Math.Exp(-(t - 8) * (t - 8) / 0.1);
 
-        Assert.Null(search.ExpectedGain); // the first tries are not chosen by the model
+        Assert.Null(search.ExpectedImprovement); // the first tries are not chosen by the model
         Run(search, x => Score(x[0]), tries: 3);
-        Assert.InRange(search.ExpectedGain!.Value, 0.01, 1);
+        Assert.InRange(search.ExpectedImprovement!.Value, 0.01, 1);
 
         Run(search, x => Score(x[0]), tries: 9);
         Assert.Equal(0, search.Suggest()[0]);
         Assert.Equal(0, search.Best.X[0]);
-        Assert.InRange(search.ExpectedGain!.Value, 0, 1e-6);
+        Assert.InRange(search.ExpectedImprovement!.Value, 0, 1e-6);
     }
 
     [Theory]
     [InlineData(1)]
     [InlineData(1000)]
-    public void ExpectedGain_WhenCompared_IsTheAverageGainInTheUnitsOfTheScore(double unit)
+    public void ExpectedImprovement_WhenCompared_IsTheAverageGainInTheUnitsOfTheScore(double unit)
     {
         var search = new BayesianOptimizer([0], [10], Goal.Minimize, new Random(1));
         double[] tried = [0, 2, 5, 7, 10];
@@ -186,17 +186,17 @@ public class BayesianOptimizerTests
         var lowest = Math.Min(mean, best) - 12 * score.StandardDeviation;
         var expected = Integral.Between(s => (best - s) * score.Density(s), lowest, best);
 
-        Assert.Equal(1, search.ExpectedGain!.Value / expected, tolerance: 1e-6);
+        Assert.Equal(1, search.ExpectedImprovement!.Value / expected, tolerance: 1e-6);
     }
 
     [Fact]
-    public void ExpectedGain_WhenEveryScoreIsEqual_IsNull()
+    public void ExpectedImprovement_WhenEveryScoreIsEqual_IsNull()
     {
         var search = new BayesianOptimizer([0], [1], Goal.Maximize, new Random(1));
 
         Run(search, _ => 5, tries: 5);
 
-        Assert.Null(search.ExpectedGain);
+        Assert.Null(search.ExpectedImprovement);
     }
 
     [Fact]
