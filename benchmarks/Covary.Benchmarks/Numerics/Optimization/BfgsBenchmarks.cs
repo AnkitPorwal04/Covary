@@ -21,7 +21,7 @@ public class BfgsBenchmarks
         _start = Vector<double>.Create(Inputs, i => i % 2 == 0 ? -1.2 : 1);
 
         if (Minimize().Reason != TerminationReason.Converged)
-            throw new InvalidOperationException("Expected the search to converge.");
+            throw new InvalidOperationException("Expected the search to converge");
     }
 
     [Benchmark]

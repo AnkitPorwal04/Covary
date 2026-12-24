@@ -37,7 +37,7 @@ public class TrainingBenchmarks
         }
 
         if (OneKernel().Optimization.Iterations != Steps || SumAndProduct().Optimization.Iterations != Steps)
-            throw new InvalidOperationException($"Expected {Steps} training steps.");
+            throw new InvalidOperationException($"Expected {Steps} training steps");
     }
 
     [Benchmark]
