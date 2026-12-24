@@ -247,10 +247,12 @@ public class PolynomialTests
     [InlineData(new double[] { 0, 0, 0, 1 }, "0")]
     [InlineData(new double[] { 0, -3, 2, 1 }, "-3, 0, 1")]
     [InlineData(new double[] { 0, -4, -8, 5 }, "-0.4, 0, 2")]
+    [InlineData(new double[] { 0, -1, 0, 16 }, "-0.25, 0, 0.25")] // x * (4x - 1) * (4x + 1)
+    [InlineData(new double[] { 0, 0, -1, 0, 16 }, "-0.25, 0, 0.25")] // the same with x^2 in front
     [InlineData(new double[] { -1e-310, 1 }, "1E-310")] // close to 0, but not 0
     public void Roots_WhenARootIsZero_IsExactlyZero(double[] coefficients, string expected)
     {
-        // 0 / -1 is -0 as a double, which equals 0 but prints differently. For the last one, bisection ends at -5e-324
+        // -0 as a double equals 0, but prints differently. And bisection towards 0 can stop a little beside it
         Assert.Equal(expected, string.Join(", ", new Polynomial(coefficients).Roots()));
     }
 
