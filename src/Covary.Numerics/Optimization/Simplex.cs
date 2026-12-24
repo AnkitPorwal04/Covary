@@ -216,7 +216,12 @@ internal sealed class Simplex
         for (var i = 0; i < _m; i++) weights[i] = -_table.Outside(_n + i);
         for (var j = 0; j < _n; j++)
         {
-            if (_table.Held[j] >= _n) weights[_table.Held[j] - _n] = slopes[j];
+            var v = _table.Held[j];
+            var limit = (slopes[j] > 0 ? _table.Low : _table.High)[v];
+
+            // a slope of 1e-17 is what rounding left of a 0, and 1e-17 times a missing limit would still be infinite
+            if (v < _n || double.IsInfinity(limit) && Math.Abs(slopes[j]) <= Tiny) continue;
+            weights[v - _n] = slopes[j];
         }
 
         // their limits say how much that has to be at least

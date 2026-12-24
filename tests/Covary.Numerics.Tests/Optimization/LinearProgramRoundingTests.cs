@@ -284,6 +284,19 @@ public class LinearProgramRoundingTests
     }
 
     [Fact]
+    public void Minimize_WhenRoundingLeavesASlopeInAConflict_StillNamesIt()
+    {
+        // x - y >= 3 and 4y - x >= 3 add up to 3y >= 6, but the fourth says that 5y <= -7
+        // the slope of a constraint that does not matter came out as 1e-17, not 0
+        var error = Assert.Throws<CalculationException>(() => LinearProgram.Minimize(
+            [0, 0],
+            [AtLeast([-1, -1], 2), AtLeast([2, -2], 6), AtLeast([-1, 4], 3), AtMost([0, 5], -7), AtMost([2, 4], -8)],
+            lower: []));
+
+        Assert.StartsWith("These cannot all be true at once", error.Message);
+    }
+
+    [Fact]
     public void Minimize_WhenOneRowHasTinyAndHugeFactors_ThrowsRatherThanBreakALimit()
     {
         // -4089.964 by exact fractions. The table loses it, and its position breaks the second row by 1e-6
