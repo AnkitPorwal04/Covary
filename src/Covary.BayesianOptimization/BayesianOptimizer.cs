@@ -111,7 +111,10 @@ public sealed class BayesianOptimizer
         }
     }
 
-    /// <summary>The score to expect at a point, and how unsure that is, not including the noise of a try.</summary>
+    /// <summary>
+    /// The score to expect at a point, and how unsure that is, not including the noise of a try. A failure counts as
+    /// the worst score so far, so near one this is no forecast.
+    /// </summary>
     /// <exception cref="InvalidOperationException">There are no two different scores yet.</exception>
     public Prediction Predict(ReadOnlySpan<double> x)
     {
