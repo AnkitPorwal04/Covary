@@ -21,8 +21,9 @@ public sealed class GaussianProcessTrainer(
     IGradientOptimizer<double> optimizer)
 {
     /// <summary>
-    /// Trains from each starting model and keeps the result with the highest log marginal likelihood, even if it did
-    /// not converge. Training can stop at a local maximum, so several starts are safer than one. A start that fails
+    /// Trains from each starting model and keeps the result with the lowest Optimization.Value, even if it did not
+    /// converge. That is the highest log marginal likelihood, unless the optimiser adds a term of its own, such as a
+    /// prior. Training can stop at a local maximum, so several starts are safer than one. A start that fails
     /// numerically is left out.
     /// </summary>
     /// <exception cref="CalculationException">
@@ -87,7 +88,7 @@ public sealed class GaussianProcessTrainer(
         CheckStarts(starts, x, y, standardErrors);
 
         // the log marginal likelihood can have several local maxima, such as a wavy curve with little noise and a flat
-        // curve with much. The optimiser usually climbs to one nearby, so try each start and keep the highest score
+        // curve with much. The optimiser usually climbs to one nearby, so try each start and keep the best
         TrainingResult? best = null;
         CalculationException? problem = null;
         foreach (var start in starts)
@@ -96,9 +97,9 @@ public sealed class GaussianProcessTrainer(
             {
                 if (TryTrain(start, x, y, standardErrors) is not { } result) continue;
 
-                // a score is right wherever the run stopped, so one that did not converge can still win
-                if (best is null || result.Posterior.LogMarginalLikelihood > best.Posterior.LogMarginalLikelihood)
-                    best = result;
+                // compare what each run minimised: -log(likelihood), and any prior that the optimiser added to it
+                // the value is right wherever the run stopped, so one that did not converge can still win
+                if (best is null || result.Optimization.Value < best.Optimization.Value) best = result;
             }
             catch (CalculationException exception)
             {
@@ -134,7 +135,8 @@ public sealed class GaussianProcessTrainer(
 
         var result = optimizer.Minimize(objective.Evaluate, start.LogSettings);
 
-        if (result.Reason == TerminationReason.NumericalFailure) return null;
+        // an optimiser may not report a value of NaN as a failure, and nothing is lower than NaN
+        if (result.Reason == TerminationReason.NumericalFailure || !double.IsFinite(result.Value)) return null;
 
         var trainedModel = start.WithLogSettings(result.Position);
         trainedModel.NeedsStandardErrors = standardErrors is not null;
