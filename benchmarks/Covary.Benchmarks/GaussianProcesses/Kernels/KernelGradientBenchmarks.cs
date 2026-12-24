@@ -4,6 +4,7 @@ using Covary.Numerics.LinearAlgebra;
 
 namespace Covary.Benchmarks.GaussianProcesses.Kernels;
 
+/// <summary>The gradient of one kernel, of a sum, of a product, and of a sum with a product in it.</summary>
 [MemoryDiagnoser]
 public class KernelGradientBenchmarks
 {

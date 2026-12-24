@@ -5,6 +5,9 @@ using Covary.Numerics.Optimization;
 
 namespace Covary.Benchmarks.GaussianProcesses;
 
+/// <summary>
+/// Training a Gaussian process with one kernel or three, on 16 to 512 readings, for 1 step and for 20.
+/// </summary>
 [MemoryDiagnoser]
 public class TrainingBenchmarks
 {

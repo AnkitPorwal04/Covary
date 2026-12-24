@@ -4,6 +4,7 @@ using Covary.Numerics.LinearAlgebra;
 
 namespace Covary.Benchmarks.Numerics.LinearAlgebra;
 
+/// <summary>What the copy made by vector[range] costs, beside a view of the same numbers.</summary>
 [MemoryDiagnoser]
 public class VectorSliceBenchmarks
 {

@@ -2,6 +2,9 @@ using BenchmarkDotNet.Attributes;
 
 namespace Covary.Comparison.LinearAlgebra;
 
+/// <summary>
+/// The eigenvalues and eigenvectors of a symmetric matrix, and the singular values and vectors of a square one.
+/// </summary>
 public class SpectrumComparison : Comparison
 {
     // no 1024: the Jacobi method in Covary takes too long there to repeat it

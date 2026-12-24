@@ -3,6 +3,7 @@ using Covary.Numerics.LinearAlgebra;
 
 namespace Covary.Benchmarks.Numerics.LinearAlgebra;
 
+/// <summary>A product, LU and QR of the same matrix.</summary>
 [MemoryDiagnoser]
 public class MatrixBenchmarks
 {

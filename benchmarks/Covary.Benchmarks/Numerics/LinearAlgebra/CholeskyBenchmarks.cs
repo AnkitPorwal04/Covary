@@ -3,6 +3,9 @@ using Covary.Numerics.LinearAlgebra;
 
 namespace Covary.Benchmarks.Numerics.LinearAlgebra;
 
+/// <summary>
+/// Factorising a covariance matrix with and without pivoting, then solving and inverting with the factors.
+/// </summary>
 [MemoryDiagnoser]
 public class CholeskyBenchmarks
 {

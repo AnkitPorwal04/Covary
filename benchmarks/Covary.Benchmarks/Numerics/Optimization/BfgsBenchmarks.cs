@@ -5,6 +5,7 @@ using Covary.Numerics.Optimization;
 
 namespace Covary.Benchmarks.Numerics.Optimization;
 
+/// <summary>A whole search along the curved valley of Rosenbrock's function, for 2 to 100 inputs.</summary>
 [MemoryDiagnoser]
 public class BfgsBenchmarks
 {

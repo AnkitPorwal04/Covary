@@ -4,7 +4,9 @@ using Covary.Numerics.LinearAlgebra;
 
 namespace Covary.Benchmarks.Numerics.Calculus;
 
-/// <summary>The gradient of a logistic regression, by hand and in the two ways that find it by themselves.</summary>
+/// <summary>
+/// The gradient of a logistic regression, by hand, and by automatic differentiation in reverse and forward mode.
+/// </summary>
 [MemoryDiagnoser]
 public class GradientBenchmarks
 {

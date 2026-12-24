@@ -2,6 +2,7 @@ using BenchmarkDotNet.Attributes;
 
 namespace Covary.Comparison.Regression;
 
+/// <summary>A linear regression with 5 inputs, by least squares.</summary>
 public class RegressionComparison : Comparison
 {
     public const int InputCount = 5;
