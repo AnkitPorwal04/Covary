@@ -16,16 +16,19 @@ internal readonly record struct AxisRange(double Min, double Max)
     /// <summary>The distance from zero to the furthest end.</summary>
     public double Size => Math.Max(Math.Abs(Min), Math.Abs(Max));
 
-    /// <summary>True when Max is no higher than Min, or only by about as much as rounding error would leave.</summary>
-    public bool IsConstant
+    /// <summary>The narrowest that a range of this size can be without rounding error showing.</summary>
+    public double SmallestWidth
     {
         get
         {
             // a double keeps about 16 digits, and rounding in the caller's own sums can change the last few
             // at 1e-13 of the size, neighbouring ticks still differ within the first 15 digits
-            return Width <= 1e-13 * Size || Size < SmallestSize;
+            return 1e-13 * Size;
         }
     }
+
+    /// <summary>True when Max is no higher than Min, or only by about as much as rounding error would leave.</summary>
+    public bool IsConstant => Width <= SmallestWidth || Size < SmallestSize;
 
     /// <summary>How close to an edge a value here counts as on it, where the edges are a step apart.</summary>
     public double Tolerance(double step)
