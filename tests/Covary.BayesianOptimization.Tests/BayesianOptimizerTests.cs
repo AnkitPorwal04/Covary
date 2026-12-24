@@ -205,6 +205,22 @@ public class BayesianOptimizerTests
     }
 
     [Fact]
+    public void Predict_WhenAShortLengthScaleFitsSlightlyBetter_KeepsTheMoreTypicalOne()
+    {
+        // training can stop at a length scale of 0.028 or of 0.567. The short one has the higher likelihood, by a
+        // factor of 1.1, but the prior makes the long one 17 times as likely. The numbers are from SciPy
+        var search = new BayesianOptimizer([0], [1], Goal.Maximize, new Random(1));
+        double[] x = [0.3, 0.6, 0.95, 1, 0.9, 0];
+        double[] scores = [0.1, 0.1, -0.3, 0.3, 0.4, -0.2];
+        for (var i = 0; i < x.Length; i++) search.Observe([x[i]], scores[i]);
+
+        var prediction = search.Predict([0.45]);
+
+        Assert.Equal(0.0590, prediction.Mean, tolerance: 1e-3);
+        Assert.Equal(0.1153, prediction.StandardDeviation, tolerance: 1e-3);
+    }
+
+    [Fact]
     public void Predict_WhenScoresAreInSmallerUnits_GivesTheSameAnswerInThem()
     {
         var kilograms = new BayesianOptimizer([0], [1], Goal.Maximize, new Random(1));

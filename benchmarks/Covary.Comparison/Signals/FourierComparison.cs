@@ -3,6 +3,7 @@ using BenchmarkDotNet.Attributes;
 namespace Covary.Comparison.Signals;
 
 /// <summary>The Fourier transform of a complex signal.</summary>
+[BenchmarkCategory("Signals")]
 public class FourierComparison : Comparison
 {
     // small prime factors, a prime, and two powers of 2
