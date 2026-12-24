@@ -32,7 +32,7 @@ public sealed class BayesianOptimizer
 
     // both are worked out when needed, and forgotten after each new result
     private ScoreModel? _model;
-    private Vector<double>? _suggestion;
+    private Suggestion? _suggestion;
 
     /// <summary>Each input i can be anything from lower[i] to upper[i], in its own units.</summary>
     public BayesianOptimizer(ReadOnlySpan<double> lower, ReadOnlySpan<double> upper, Goal goal, Random random)
@@ -51,15 +51,23 @@ public sealed class BayesianOptimizer
         _firstTries = HaltonSequence.Sample(random, count: lower.Length + 2, dimensions: lower.Length);
     }
 
-    /// <summary>What to try next. It stays the same until a result comes in.</summary>
-    public Vector<double> Suggest()
-    {
-        // a model needs something to learn from, so the first tries are spread over the whole box
-        var tries = _trials.Count + _failures.Count;
-        _suggestion ??= FromUnit(tries < _firstTries.Rows ? _firstTries.Row(tries) : MostPromising());
+    /// <summary>
+    /// What to try next. It stays the same until a result comes in. A point that was tried already means that the model
+    /// expects no better one: if your scores have no noise, stop, or try a point of your own. If they have, the repeat
+    /// tells luck from quality.
+    /// </summary>
+    public Vector<double> Suggest() => Next.X[..];
 
-        return _suggestion[..];
-    }
+    /// <summary>
+    /// How much Suggest expects to gain with its point over the best so far, in the units of the score. Stop when that
+    /// is too little for you. It is null for the first tries, which are spread evenly, and until two scores differ.
+    /// </summary>
+    /// <remarks>
+    /// This is the expected improvement: the average gain, where a worse score counts as 0. The best so far is that of
+    /// the model, so a noisy score that was lucky does not count in full. A small gain does not prove that the best is
+    /// found, because the model can miss a narrow peak between the tries.
+    /// </remarks>
+    public double? ExpectedGain => Next.ExpectedGain;
 
     /// <summary>Records the score of a try, whether it was suggested or your own choice.</summary>
     public void Observe(ReadOnlySpan<double> x, double score)
@@ -118,8 +126,20 @@ public sealed class BayesianOptimizer
         return prediction with { Mean = HigherIsBetter(prediction.Mean) };
     }
 
+    private Suggestion Next => _suggestion ??= ChooseNext();
+
+    private Suggestion ChooseNext()
+    {
+        // a model needs something to learn from, so the first tries are spread over the whole box
+        var tries = _trials.Count + _failures.Count;
+
+        return tries < _firstTries.Rows
+            ? new Suggestion(FromUnit(_firstTries.Row(tries)), ExpectedGain: null)
+            : MostPromising();
+    }
+
     /// <summary>The point where the model expects the largest improvement on the best so far.</summary>
-    private Vector<double> MostPromising()
+    private Suggestion MostPromising()
     {
         // the model gives a mean and an uncertainty at every point. A point is worth trying if its mean is high, or if
         // it is so uncertain that it could be high. The expected improvement weighs the two against each other
@@ -146,10 +166,11 @@ public sealed class BayesianOptimizer
         var (zeros, ones) = (new double[inputs], Enumerable.Repeat(1.0, inputs).ToArray());
         var climber = new LimitedMemoryBfgs<double>(tolerance: 1e-3, maxIterations: 50);
 
-        return starts
+        var highest = starts
             .Select(start => climber.Minimize(x => -LogImprovement(x), start, lower: zeros, upper: ones))
-            .MinBy(top => top.Value)!
-            .Position;
+            .MinBy(top => top.Value)!;
+
+        return new Suggestion(FromUnit(highest.Position), model.IsFlat ? null : Math.Exp(-highest.Value));
     }
 
     private ScoreModel Model => _model ??= TrainModel();
@@ -223,4 +244,6 @@ public sealed class BayesianOptimizer
                     $"x[{i}] is {x[i]}, but must be from {_lower[i]} to {_upper[i]}", nameof(x));
         }
     }
+
+    private sealed record Suggestion(Vector<double> X, double? ExpectedGain);
 }
