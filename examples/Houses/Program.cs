@@ -8,7 +8,7 @@ using Covary.Plots;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
 // house sales, with prices in pounds. They are made up, and untidy on purpose: Roundhay is also ROUNDHAY
-using var file = File.OpenText(Path.Combine(AppContext.BaseDirectory, "houses.csv"));
+var file = Path.Combine(AppContext.BaseDirectory, "houses.csv");
 var sales = Csv
     .Read(
         file,
