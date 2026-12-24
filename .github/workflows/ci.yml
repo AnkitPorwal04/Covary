@@ -79,11 +79,12 @@ jobs:
         run: dotnet run site/tests/TestInBrowser.cs out
 
   # Rounding, line endings and cultures differ between systems and processors
+  # macos-latest is out for now, as GitHub often has no Mac free, and every pull request waited for one
   other-systems:
     strategy:
       fail-fast: false
       matrix:
-        system: [windows-latest, macos-latest]
+        system: [windows-latest]
     runs-on: ${{ matrix.system }}
     timeout-minutes: 20
     steps:
