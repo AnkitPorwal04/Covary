@@ -434,6 +434,16 @@ public class CholeskyTests
         Assert.Throws<CalculationException>(() => Cholesky<double>.TryFactorize(a, out _));
     }
 
+    [Fact]
+    public void Factorize_WhenTheHalvesOfALargeMatrixDifferInOneEntry_Throws()
+    {
+        // the same two values, among 98 that are independent
+        var a = Matrix<double>.Identity(100);
+        (a[98, 99], a[99, 98]) = (0.999999, 0.999995);
+
+        Assert.Throws<CalculationException>(() => Cholesky<double>.Factorize(a));
+    }
+
     [Theory]
     [InlineData(-9, true)]
     [InlineData(9, true)]

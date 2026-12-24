@@ -15,8 +15,8 @@ namespace Covary.Numerics.LinearAlgebra;
 /// is determined by the others, such as a temperature in Celsius and in Fahrenheit. It is refused, even if rounding
 /// hides that, and <see cref="PivotedCholesky{T}"/> accepts it.
 /// Only the entries on and below the diagonal are used. Those above may differ from them by rounding: up to 6e-6 of the
-/// product of the two standard deviations for a double, and 5e-3 for a float. If that can change an answer by a tenth,
-/// it throws.
+/// product of the two standard deviations for a double, and 5e-3 for a float. If an estimate says that this can change
+/// an answer by a tenth, it throws.
 /// </remarks>
 public sealed class Cholesky<T> where T : IFloatingPointIeee754<T>
 {
@@ -48,7 +48,7 @@ public sealed class Cholesky<T> where T : IFloatingPointIeee754<T>
     /// </summary>
     public T LogDeterminant { get; }
 
-    /// <summary>Factorises a into L * L^T.</summary>
+    /// <summary>Factorises a into L * L^T, from the entries on and below its diagonal.</summary>
     /// <remarks>
     /// The limit is a condition number of 4.5e14 for a double, 8e5 for a float and 100 for a Half. It is that of the
     /// correlations, so units do not count, but the size does: among 1000 values that are almost the same, each needs a
@@ -78,10 +78,10 @@ public sealed class Cholesky<T> where T : IFloatingPointIeee754<T>
     }
 
     /// <summary>
-    /// Factorises a, or returns false where <see cref="Factorize(Matrix{T})"/> would say that it is not positive
-    /// definite, or if an entry is NaN or infinity. If it can be factorised but is not symmetric, that is a mistake, so
-    /// it still throws. A matrix that holds only rounding errors usually gives false, but throws if by chance it can be
-    /// factorised.
+    /// Factorises a, from the entries on and below its diagonal, or returns false where
+    /// <see cref="Factorize(Matrix{T})"/> would say that it is not positive definite, or if an entry is NaN or
+    /// infinity. If it can be factorised but is not symmetric, that is a mistake, so it still throws. A matrix that
+    /// holds only rounding errors usually gives false, but throws if by chance it can be factorised.
     /// </summary>
     /// <exception cref="CalculationException">
     /// What the halves of a differ by can change an answer by a tenth or more.
@@ -207,12 +207,13 @@ public sealed class Cholesky<T> where T : IFloatingPointIeee754<T>
     /// <summary>Throws if the entries above the diagonal, which were not used, can change x by a tenth.</summary>
     private void CheckUpperHalf(Matrix<T> a)
     {
+        if (HasEqualHalves(a)) return;
+
         // let U hold how much more each entry above the diagonal is than the one below it, so L * L^T = A - U
         // if A * y = b, but (A - U) * x = b was solved, then (A - U) * (x - y) = U * y, so x - y = (A - U)^-1 * U * y
         // the norm of (A - U)^-1 * U is the most that x can be off, as a share of y
         // for [1, 0.999999; 0.999995, 1], U has 4e-6 and the entries of the inverse are near 1e5, so that is 0.8
         var u = Matrix<T>.Create(Size, Size, (i, j) => j > i ? a[i, j] - a[j, i] : T.Zero);
-        if (u.LargestMagnitude == T.Zero) return;
 
         // as in ConditionNumber, x / deviations has no units
         var deviations = Vector<T>.Create(Size, i => T.Sqrt(a[i, i]));
@@ -229,6 +230,19 @@ public sealed class Cholesky<T> where T : IFloatingPointIeee754<T>
                 "Matrix is so close to singular that the small difference between its two halves can change an " +
                 "answer by a tenth or more. Work it out with fewer rounding errors, or look for a value that the " +
                 "others determine");
+    }
+
+    private static bool HasEqualHalves(Matrix<T> a)
+    {
+        for (var i = 0; i < a.Rows; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                if (a[i, j] != a[j, i]) return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Subtracts the terms of a finished block of columns from every sum to the right.</summary>
