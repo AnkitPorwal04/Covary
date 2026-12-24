@@ -830,12 +830,15 @@ public class NonlinearRegressionTests
         Assert.Contains("did not converge", error.Message);
     }
 
-    [Fact]
-    public void Fit_WhenTheCurveHasNoValueBeyondTheAnswer_FindsIt()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Fit_WhenTheCurveHasNoValueBeyondTheAnswer_FindsIt(int side)
     {
-        // the points lie on 1 * x, and the curve only has a value for p up to 1. The derivatives below 1 settle p
+        // the points lie on 1 * x, and the curve only has a value for p up to 1, or only from 1 on. The derivatives on
+        // that side settle p
         var fit = NonlinearRegression.Fit(
-            [1, 2, 3], [1, 2, 3], (x, p) => p[0] <= 1 ? p[0] * x : double.NaN, [1]);
+            [1, 2, 3], [1, 2, 3], (x, p) => side * p[0] <= side ? p[0] * x : double.NaN, [1]);
 
         Assert.Equal(1, fit.Parameters[0]);
     }
