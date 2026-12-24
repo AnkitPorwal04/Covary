@@ -78,8 +78,8 @@ public sealed class NonlinearRegression
     /// </param>
     /// <remarks>It needs more points than parameters. Dual gives the exact derivatives of the curve.</remarks>
     /// <exception cref="CalculationException">
-    /// The curve is not finite at the initial guess, the search does not converge, or two parameters do the same to
-    /// the curve, such as a and b in a * b * x.
+    /// The curve is not finite at the initial guess, the search does not converge, or the points do not settle the
+    /// parameters, such as a and b in a * b * x, or b in a * exp(-b * x) + c if every y is the same.
     /// </exception>
     public static NonlinearRegression Fit(
         ReadOnlySpan<double> x,

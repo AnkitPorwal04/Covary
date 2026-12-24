@@ -103,7 +103,7 @@ internal static class LevenbergMarquardt
 
     /// <summary>
     /// Takes one last step if it helps, after checking that |r| is flat, and that no other parameters nearby give the
-    /// same curve. A maximum is flat too, so a start exactly on one stays there.
+    /// same curve, to within rounding. A maximum is flat too, so a start exactly on one stays there.
     /// </summary>
     private static (Vector<double> Parameters, Vector<double> Residuals, Qr<double> Jacobian) Finish(
         Func<Vector<Dual>, Vector<Dual>> curve,
@@ -126,24 +126,49 @@ internal static class LevenbergMarquardt
                 throw NotDistinct(j, parameters);
         }
 
-        // the Gauss-Newton step d would still lower |r| by about |J * d|^2 / (2 * |r|). At a minimum that is lost in
-        // the rounding of the curve, about 2e-16 of |y| or |r|. Allow 1000 times that, as a curve can round many times
-        var step = qr.SolveClosest(residuals);
-        var rounding = 1000 * Rounding.MachineEpsilon<double>() * Math.Max(y.Norm, residuals.Norm);
+        // the curve is rounded to about 2e-16 of |y| or |r|. Both can be small where its terms are not, as in
+        // (x - a)^2 + (y - b)^2 - c^2 = 0 for a circle. Rounding a parameter p_j moves the curve by up to
+        // 2e-16 * |p_j| * |column j of J|
+        var ofValues = Rounding.MachineEpsilon<double>() * Math.Max(y.Norm, residuals.Norm);
+        var ofParameters = Rounding.MachineEpsilon<double>() * Enumerable.Range(0, parameters.Length)
+            .Sum(j => Math.Abs(parameters[j]) * jacobian.Column(j).Norm);
 
-        // both can be small where the terms of the curve are not, as in (x - a)^2 + (y - b)^2 - c^2 = 0 for a circle.
-        // Rounding a parameter p_j moves the curve by up to 2e-16 * |p_j| * |column j of J|. Allow 10 times that
+        // the Gauss-Newton step d would still lower |r| by about |J * d|^2 / (2 * |r|). At a minimum that is lost in
+        // the rounding. Allow 1000 times that of the values, as a curve can round many times, and 10 times the other
+        var step = qr.SolveClosest(residuals);
+        var rounding = 1000 * ofValues + 10 * ofParameters;
+        if ((jacobian * step).SquaredNorm > rounding * residuals.Norm) throw NotConverged(parameters);
+
+        // in a * exp(-b * x) + 10000, an a of 1e-13 is lost when the sum is rounded, so b does nothing. Move each
+        // parameter until the curve moves by one rounding. A column that changes by more than its own length is only
+        // rounding too, and could just as well be 0
         for (var j = 0; j < parameters.Length; j++)
         {
-            rounding += 10 * Rounding.MachineEpsilon<double>() * Math.Abs(parameters[j]) * jacobian.Column(j).Norm;
-        }
+            var moved = parameters[..];
+            moved[j] += (ofValues + ofParameters) / jacobian.Column(j).Norm;
+            var change = Jacobian.At(curve, moved) - jacobian;
 
-        if ((jacobian * step).SquaredNorm > rounding * residuals.Norm) throw NotConverged(parameters);
+            for (var k = 0; k < parameters.Length; k++)
+            {
+                if (change.Column(k).Norm > jacobian.Column(k).Norm) throw NotDistinct(k, parameters);
+            }
+        }
 
         // |r| is flat at its minimum, so it only shows half of the digits of the parameters. This step finds the rest
         var answer = parameters + step;
         var answerResiduals = y - Jacobian.ValueAt(curve, answer);
-        if (answerResiduals.Norm <= residuals.Norm + rounding) return (answer, answerResiduals, qr);
+        if (answerResiduals.Norm <= residuals.Norm + rounding)
+        {
+            // exp(-b) comes closer and closer to 0 as b grows. Each step adds 1 to b, and makes its column e times
+            // shorter. Near an answer the last step hardly changes J, so refuse one that halves a column
+            var last = Jacobian.At(curve, answer);
+            for (var j = 0; j < parameters.Length; j++)
+            {
+                if (last.Column(j).Norm < jacobian.Column(j).Norm / 2) throw NotConverged(parameters);
+            }
+
+            return (answer, answerResiduals, qr);
+        }
 
         // the step leaves out the second derivatives of the curve. They matter where the points are far from it, and
         // the step can then be too long and make the fit a little worse, so keep the parameters from before it

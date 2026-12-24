@@ -179,6 +179,7 @@ public class NonlinearRegressionTests
     [InlineData(1048576, 1)]
     [InlineData(1, 1.0 / 1048576)]
     [InlineData(1, 1048576)]
+    [InlineData(1.0 / 1073741824, 1048576)] // about nanometres
     public void Fit_WhenTheUnitsChange_TakesTheSameSteps(double unitOfX, double unitOfY)
     {
         // a power of 2 makes no rounding error, so every step has to be the same, and so is the last digit
@@ -435,6 +436,77 @@ public class NonlinearRegressionTests
         Assert.Equal(1, slope * fit.StandardErrorOfParameter(0), 1e-10);
     }
 
+    // ----- when the curve is rounded ------
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e-3)]
+    [InlineData(1e-7)]
+    public void Fit_WhenASmallCurveStandsOnALargeConstant_FindsIt(double size)
+    {
+        // near 1e6, doubles are 1e-10 apart, which is 1e-3 of the smallest curve here
+        var random = new Random(3);
+        for (var sample = 0; sample < 50; sample++)
+        {
+            double[] truth = [size * (1 + 2 * random.NextDouble()), 0.3 + random.NextDouble(), 1e6];
+            double[] start = [truth[0] * (0.7 + 0.6 * random.NextDouble()), 0.7, 1e6];
+            double[] y = [.. Hours.Select(x => truth[0] * Math.Exp(-truth[1] * x) + truth[2])];
+
+            var free = Decay(Hours, y, start);
+            var known = NonlinearRegression.Fit(Hours, y, (x, p) => p[0] * Dual.Exp(-p[1] * x) + 1e6, start[..2]);
+
+            foreach (var fit in new[] { free, known })
+            {
+                Assert.Equal(1, fit.Parameters[0] / truth[0], 1e-9 / size);
+                Assert.Equal(truth[1], fit.Parameters[1], 1e-9 / size);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0.5, false)]
+    public void Fit_WhenASlopeIsNearTheGapBetweenDoubles_NeedsAWholeGap(double gaps, bool isSettled)
+    {
+        // near 2^20 doubles are 2^-32 apart. With a slope of half of that, every second step of the line is lost, and
+        // a slope of 0 is one rounding away, where b does nothing
+        var slope = gaps * Math.Pow(2, -32);
+        double[] x = [0, 1, 2, 3, 4, 5];
+        NonlinearRegression Fit() => NonlinearRegression.Fit(
+            x,
+            [.. x.Select(x => slope * (x - 2) + 1048576)],
+            (x, p) => p[0] * (x - p[1]) + 1048576,
+            [slope, 2]);
+
+        if (isSettled)
+            AssertClose([slope, 2], Fit().Parameters, 0);
+        else
+            Assert.StartsWith("Parameter 1 cannot be told apart", Assert.Throws<CalculationException>(Fit).Message);
+    }
+
+    [Fact]
+    public void Fit_WhenABendLiesOnAPoint_FindsIt()
+    {
+        // flat up to 4, then up by 2 for each 1 of x. If the bend moves past 4 by one rounding, only the point at 5 is
+        // left to show where it is, but that is enough
+        var fit = NonlinearRegression.Fit(
+            [0, 1, 2, 3, 4, 5], [1, 1, 1, 1, 1, 3], (x, p) => p[0] + p[1] * (x < p[2] ? 0 : x - p[2]), [1, 2, 4]);
+
+        AssertClose([1, 2, 4], fit.Parameters, 1e-12);
+    }
+
+    [Fact]
+    public void Fit_WhenTheLastStepMovesABendPastAPoint_FindsIt()
+    {
+        // the first point is 1 away from every curve, which hides 1e-9 in the others. The step from 1 - 5e-10 passes
+        // the point at 1, so only one of two points still moves with p
+        var fit = NonlinearRegression.Fit(
+            [0, 1, 2], [1, 0, 1 - 5e-10], (x, p) => x < p[0] ? 0 : x - p[0], [1 - 5e-10]);
+
+        // the mean of 1 and 1 + 5e-10, which the points at 1 and 2 ask for
+        Assert.Equal(2.5e-10, fit.Parameters[0] - 1, 1e-15);
+    }
+
     // ----- points with errors of their own ------
 
     [Fact]
@@ -533,6 +605,29 @@ public class NonlinearRegressionTests
         Assert.StartsWith("Parameter 1 cannot be told apart", error.Message);
     }
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1e4)]
+    [InlineData(-1e6)]
+    public void Fit_WhenYIsLargeAndDoesNotVary_Throws(double y)
+    {
+        // a = 0 again. The sum is rounded to y while a is still about 1e-16 of y, and then the residuals are exactly 0
+        var random = new Random(4);
+        for (var sample = 0; sample < 50; sample++)
+        {
+            double[] start = [4 * random.NextDouble() - 2, 0.1 + 2 * random.NextDouble(), y + random.NextDouble()];
+            double[] flat = [.. Hours.Select(_ => y)];
+            static Dual Curve(double x, Vector<Dual> p) => p[0] * Dual.Exp(-p[1] * x);
+
+            Refuses(() => Decay(Hours, flat, start));
+            Refuses(() => NonlinearRegression.Fit(Hours, new double[10], (x, p) => Curve(x, p) + p[2] - y, start));
+            Refuses(() => NonlinearRegression.Fit(Hours, flat, (x, p) => Curve(x, p) + y, start[..2]));
+        }
+
+        static void Refuses(Func<NonlinearRegression> fit) =>
+            Assert.Contains("cannot be told apart", Assert.Throws<CalculationException>(fit).Message);
+    }
+
     [Fact]
     public void Fit_WhenAParameterIsNotUsed_NamesIt()
     {
@@ -570,6 +665,27 @@ public class NonlinearRegressionTests
             [1, 2, 3, 4], [2, 4, 6, 8], (x, p) => p[0] * (1 - Dual.Exp(-p[1] * x)), [1, 1]));
 
         Assert.Contains("did not converge", error.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e4)]
+    [InlineData(1e6)]
+    public void Fit_WhenTheBestRateIsInfinite_Throws(double constant)
+    {
+        // a jump and a drop between two points: the steeper the curve, the closer. On a large constant, rounding hides
+        // that the next step would be closer still
+        double[] x = [0, 1, 2, 3, 4, 5];
+        Refuses(x => x < 2.5 ? 0 : 3, (x, p) => p[0] / (1 + Dual.Exp(-p[1] * (x - p[2]))), [3, 2, 2.4]);
+        Refuses(x => x == 0 ? 2 : 0, (x, p) => p[0] * Dual.Exp(-p[1] * x), [1, 1]);
+
+        void Refuses(Func<double, double> y, Func<double, Vector<Dual>, Dual> curve, double[] initial)
+        {
+            var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
+                x, [.. x.Select(x => y(x) + constant)], (x, p) => curve(x, p) + constant, initial));
+
+            Assert.Contains("did not converge", error.Message);
+        }
     }
 
     [Theory]
