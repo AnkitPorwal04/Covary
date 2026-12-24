@@ -230,6 +230,7 @@ What differs without an error:
 
 - **A limit** adds the log of its derivative by itself, as in Stan. So do not add it to the log density.
 - **Divergences** are a warning there, and the numbers are given. Here `Mean`, `Quantile` and `Probability` throw. `Values` still gives the draws.
+- **`targetAcceptance`** is 0.95 unless you say otherwise, and theirs is 0.8. The shorter steps take longer, and diverge less often.
 - **`initialSpread`** says how far apart the chains start. Stan starts between -2 and 2, whatever the units, once limits are removed.
 - **The covariance** of the unknowns is learnt whole, as with `metric="dense_e"` in Stan, and not only the variances.
 

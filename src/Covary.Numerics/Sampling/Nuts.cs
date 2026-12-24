@@ -44,8 +44,9 @@ public static class Nuts
     /// numbers, or that a condition such as p[0] &lt; p[1] cuts off.
     /// <para>
     /// Where the density bends too sharply for a step, the step diverges, and the draws can miss that part, so Draws
-    /// refuses to answer. That is usual if an unknown comes close to its limit, and a targetAcceptance of 0.99 often
-    /// helps. If not, write the model in another way, or narrow the prior of a value that goes far out.
+    /// refuses to answer. PyMC and Stan only warn there, which is why targetAcceptance is 0.95 here and not their 0.8.
+    /// If steps still diverge, try 0.99, and then write the model in another way, or narrow the prior of a value that
+    /// goes far out.
     /// </para>
     /// </remarks>
     /// <example>
@@ -60,8 +61,7 @@ public static class Nuts
     ///
     /// var draws = Nuts.Sample(
     ///     p => Gradient.ByReverseMode(LogDensity, p),
-    ///     initial: [20, 1], initialSpread: [1, 1], new Random(1), lower: [double.NegativeInfinity, 0],
-    ///     targetAcceptance: 0.95);
+    ///     initial: [20, 1], initialSpread: [1, 1], new Random(1), lower: [double.NegativeInfinity, 0]);
     /// draws.Mean(p => p[0])   // 20.3
     /// </code>
     /// </example>
@@ -79,7 +79,7 @@ public static class Nuts
         ReadOnlySpan<double> lower = default,
         ReadOnlySpan<double> upper = default,
         int warmUpPerChain = 2_000,
-        double targetAcceptance = 0.8)
+        double targetAcceptance = 0.95)
     {
         ArgumentNullException.ThrowIfNull(logDensity);
         ArgumentNullException.ThrowIfNull(random);

@@ -47,7 +47,7 @@ public class NutsTests
     {
         // the rate after 0 events in 1,000 hours, with a flat prior. Its density is e^(-1000 * rate) above 0
         var draws = Nuts.Sample(
-            WithGradient(p => -1000 * p[0]), [0.01], [0.01], new Random(1), lower: [0], targetAcceptance: 0.99);
+            WithGradient(p => -1000 * p[0]), [0.01], [0.01], new Random(1), lower: [0]);
 
         // 16,000 draws are worth over 2,000 here, so a share of 0.05 has a standard error of 0.005. Allow 3
         var rate = new Exponential(1000);
@@ -60,8 +60,7 @@ public class NutsTests
     public void Sample_WhenAnUnknownHasAnUpperLimit_StaysBelowIt()
     {
         // e^x below 0 has a mean of -1 and a deviation of 1
-        var draws = Nuts.Sample(
-            WithGradient(p => p[0]), [-1], [1], new Random(1), upper: [0], targetAcceptance: 0.99);
+        var draws = Nuts.Sample(WithGradient(p => p[0]), [-1], [1], new Random(1), upper: [0]);
 
         Assert.All(draws.Values(p => p[0]), x => Assert.True(x < 0));
         Assert.Equal(0, draws.PathsCutShort);
@@ -105,8 +104,7 @@ public class NutsTests
     {
         // from the formulas of a truncated normal: the mean is (f(lower) - f(upper)) / (F(upper) - F(lower))
         var draws = Nuts.Sample(
-            WithGradient(p => -p[0] * p[0] / 2),
-            [0.5], [1], new Random(1), 2_000, lower: [lower], upper: [upper], targetAcceptance: 0.99);
+            WithGradient(p => -p[0] * p[0] / 2), [0.5], [1], new Random(1), 2_000, lower: [lower], upper: [upper]);
 
         Assert.Equal(mean, draws.Mean(p => p[0]), 0.07);
         Assert.Equal(deviation, draws.StandardDeviation(p => p[0]), 0.05);
@@ -219,8 +217,7 @@ public class NutsTests
             [8, 10, .. Effects],
             [10, 5, .. Errors],
             new Random(1),
-            lower: SpreadAboveZero,
-            targetAcceptance: 0.95);
+            lower: SpreadAboveZero);
 
         var error = Assert.Throws<CalculationException>(() => draws.Mean(p => p[0]));
         Assert.Contains("diverged. Among them p[1] is most unusual: near", error.Message);
@@ -283,11 +280,11 @@ public class NutsTests
         // values themselves
         var x = Nuts.Sample(
             WithGradient(p => -p[0] * p[0] / 2 - Variable.Pow(p[1] * Variable.Exp(-p[0]), 2) / 2 - p[0]),
-            [0, 0], [1, 1], new Random(1), targetAcceptance: 0.99).Values(p => p[0]);
+            [0, 0], [1, 1], new Random(1), targetAcceptance: 0.8).Values(p => p[0]);
 
-        // the normal has 0.159 below -1. For 20 seeds this was 0.135 to 0.215, and 0.057 to 0.085 for a chain that goes
-        // on changing its step after the warm-up
-        Assert.InRange(x.Count(value => value < -1) / (double)x.Length, 0.11, 0.24);
+        // the normal has 0.159 below -1. For 20 seeds this was 0.103 to 0.226, and 0.052 to 0.094 for a chain that goes
+        // on changing its step after the warm-up. Shorter steps would hide the difference
+        Assert.InRange(x.Count(value => value < -1) / (double)x.Length, 0.1, 0.24);
 
         // where a chain stays, the same draw counts again. Leaving it out would favour the places that are easy to
         // leave
