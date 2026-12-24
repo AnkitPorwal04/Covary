@@ -113,7 +113,7 @@ public sealed class GaussianProcess(
     /// <exception cref="InvalidOperationException">
     /// The model was trained with standard errors, and these observations have none.
     /// </exception>
-    public Posterior Fit(Matrix<double> x, ReadOnlySpan<double> y) => CheckAndCondition(x, y, standardErrors: null);
+    public Posterior Fit(Matrix<double> x, ReadOnlySpan<double> y) => Condition(x, y, standardErrors: null);
 
     /// <summary>
     /// Conditions the model on observations that are not equally sure, such as readings of two instruments.
@@ -135,41 +135,34 @@ public sealed class GaussianProcess(
     {
         ObservationNoise.CheckStandardErrors(standardErrors, y);
 
-        return CheckAndCondition(x, y, standardErrors.ToArray());
+        return Condition(x, y, standardErrors.ToArray());
     }
 
-    private Posterior CheckAndCondition(Matrix<double> x, ReadOnlySpan<double> y, double[]? standardErrors)
+    /// <summary>Fits the model. The standard errors are null if the observations have none.</summary>
+    internal Posterior Condition(Matrix<double> x, ReadOnlySpan<double> y, double[]? standardErrors)
     {
         CheckObservations(x, y, standardErrors);
-        var ky = BuildCovarianceMatrix(x, standardErrors);
-        CheckKernelIsSymmetric(ky, x);
-
-        return Condition(ky, x, y, standardErrors);
-    }
-
-    /// <summary>
-    /// Fits the model to observations that were checked, with their Ky. The standard errors are null if they have none.
-    /// </summary>
-    internal Posterior Condition(
-        Matrix<double> ky, Matrix<double> x, ReadOnlySpan<double> y, double[]? standardErrors)
-    {
-        if (TryFit(ky, x, y, standardErrors, out var posterior))
+        CheckKernelIsSymmetric(x);
+        if (TryFit(x, y, standardErrors, out var posterior))
         {
             new ObservationNoise(this, x, standardErrors).Check(Residuals(x, y), y, posterior.Alpha);
             return posterior;
         }
 
         // a covariance that is not finite fails too, so look for one before blaming the noise
-        CheckCovariance(ky, nameof(x));
+        CheckCovariance(BuildCovarianceMatrix(x, standardErrors), nameof(x));
         throw new CalculationException(Posterior.TooLittleNoise);
     }
 
-    /// <summary>Fits the model, or returns false if Ky is not positive definite.</summary>
+    /// <summary>Fits the model, or returns false if the covariance matrix is not positive definite.</summary>
     internal bool TryFit(
-        Matrix<double> ky, Matrix<double> x, ReadOnlySpan<double> y, double[]? standardErrors,
+        Matrix<double> x, ReadOnlySpan<double> y, double[]? standardErrors,
         [NotNullWhen(true)] out Posterior? posterior)
     {
         posterior = null;
+
+        // Ky = K(x, x) + D, where D has the noise of each observation on its diagonal
+        var ky = BuildCovarianceMatrix(x, standardErrors);
         if (!Cholesky<double>.TryFactorize(ky, out var cholesky)) return false;
 
         // Ky alpha = y - m(x). With a zero mean the residuals are just y.
@@ -239,24 +232,29 @@ public sealed class GaussianProcess(
         }
     }
 
-    /// <summary>Asks the kernel for each covariance in Ky again, with the two observations swapped.</summary>
-    internal void CheckKernelIsSymmetric(Matrix<double> ky, Matrix<double> x)
+    /// <summary>Asks a kernel of the caller's own for each covariance both ways round.</summary>
+    internal void CheckKernelIsSymmetric(Matrix<double> x)
     {
+        if (Kernel.IsKnownSymmetric) return;
+
         for (var i = 0; i < x.Rows; i++)
         {
             for (var j = 0; j < i; j++)
             {
+                var covariance = Kernel.Covariance(x.Row(i), x.Row(j));
                 var swapped = Kernel.Covariance(x.Row(j), x.Row(i));
-                if (swapped == ky[i, j]) continue;
+                if (swapped.Equals(covariance)) continue;
 
                 // rounding can depend on the order, and large terms that cancel leave more of it. A mistake, such as a
                 // forgotten Math.Abs, shows in the first digits, so ask for half of them: root(2.2e-16) = 1.5e-8
                 // a covariance is at most root(variance_i * variance_j), which gives the scale
-                var largest = Math.Sqrt(ky[i, i]) * Math.Sqrt(ky[j, j]);
-                if (Math.Abs(swapped - ky[i, j]) > 1.5e-8 * largest)
-                    throw new CalculationException(
-                        $"The covariance of x[{i}] and x[{j}] is {ky[i, j]}, but the other way round it is " +
-                        $"{swapped}. A kernel must give the same for both, so check its Covariance method");
+                var largest = Math.Sqrt(Kernel.Covariance(x.Row(i), x.Row(i))) *
+                              Math.Sqrt(Kernel.Covariance(x.Row(j), x.Row(j)));
+                if (Math.Abs(swapped - covariance) <= 1.5e-8 * largest) continue;
+
+                throw new CalculationException(
+                    $"The covariance of x[{i}] and x[{j}] is {covariance}, but the other way round it is " +
+                    $"{swapped}. A kernel must give the same for both, so check its Covariance method");
             }
         }
     }
@@ -307,7 +305,6 @@ public sealed class GaussianProcess(
         }
     }
 
-    /// <summary>Ky = K(x, x) + D, where D has the noise of each observation on its diagonal.</summary>
     internal Matrix<double> BuildCovarianceMatrix(Matrix<double> x, double[]? standardErrors)
     {
         // the noise of one observation says nothing about another, so D is diagonal

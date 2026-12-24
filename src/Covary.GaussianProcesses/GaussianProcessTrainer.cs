@@ -127,7 +127,7 @@ public sealed class GaussianProcessTrainer(
                     "tenth of the variance of y", nameof(starts));
 
             starts[i].CheckObservations(x, y, standardErrors);
-            starts[i].CheckKernelIsSymmetric(starts[i].BuildCovarianceMatrix(x, standardErrors), x);
+            starts[i].CheckKernelIsSymmetric(x);
         }
     }
 
@@ -148,8 +148,7 @@ public sealed class GaussianProcessTrainer(
         trainedModel.NeedsStandardErrors = standardErrors is not null;
 
         // this throws too, such as after a run that stopped early, with almost no noise for noisy observations
-        var ky = trainedModel.BuildCovarianceMatrix(x, standardErrors);
-        var posterior = trainedModel.Condition(ky, x, y, standardErrors);
+        var posterior = trainedModel.Condition(x, y, standardErrors);
 
         return (trainedModel, posterior, result);
     }

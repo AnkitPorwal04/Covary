@@ -29,8 +29,7 @@ internal sealed class NegativeLogMarginalLikelihood
     {
         // a step that is too long can reach settings that no model can be fitted with, and NaN tells the optimiser so
         // Bfgs then tries a shorter step, and the others stop with NumericalFailure
-        if (ModelWith(logSettings) is not { } model ||
-            !model.TryFit(model.BuildCovarianceMatrix(_x, _standardErrors), _x, _y, _standardErrors, out var posterior))
+        if (ModelWith(logSettings) is not { } model || !model.TryFit(_x, _y, _standardErrors, out var posterior))
             return new Evaluation<double>(double.NaN, Vector<double>.Create(logSettings.Length, _ => double.NaN));
 
         return new Evaluation<double>(-posterior.LogMarginalLikelihood, -posterior.ScoreGradient());

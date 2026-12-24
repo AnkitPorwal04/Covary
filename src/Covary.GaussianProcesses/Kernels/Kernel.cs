@@ -87,6 +87,9 @@ public abstract class Kernel
     /// </summary>
     public abstract void WriteGradient(ReadOnlySpan<double> x1, ReadOnlySpan<double> x2, Span<double> destination);
 
+    /// <summary>True for the kernels of the library. Fit checks any other by swapping the points.</summary>
+    internal virtual bool IsKnownSymmetric => false;
+
     /// <summary>Checks that the kernel reads points with this many inputs. A composed one asks its parts.</summary>
     internal virtual void CheckInputCount(int count)
     {

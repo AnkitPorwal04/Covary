@@ -325,6 +325,17 @@ public class GaussianProcessTests
     }
 
     [Fact]
+    public void Fit_WhenSwappingTwoPointsGivesNaN_Throws()
+    {
+        // the root of a - b, without the Math.Abs, is NaN if b is larger
+        var gp = new GaussianProcess(new FunctionKernel((a, b) => Math.Exp(-Math.Sqrt(a - b))), noiseVariance: 0.1);
+
+        var exception = Assert.Throws<CalculationException>(() => gp.Fit([0, 1, 2], [1, 2, 3]));
+
+        Assert.Contains("the other way round it is NaN", exception.Message);
+    }
+
+    [Fact]
     public void Fit_WhenSwappingTwoPointsOnlyChangesTheRounding_Answers()
     {
         // (a * 0.1) * b and (b * 0.1) * a differ in the last digit for a fifth of these pairs
