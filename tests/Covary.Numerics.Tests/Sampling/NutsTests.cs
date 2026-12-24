@@ -279,6 +279,20 @@ public class NutsTests
         Assert.Equal(Draw(Normal2), Draw(Reuses));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1.7e9)] // a time in seconds
+    public void Sample_WhenTheCentreIsFarFromZero_AcceptsTheSameGradient(double centre)
+    {
+        // a Student's t with 3 degrees of freedom. A normal would not do, as its gradient is a straight line, and an
+        // estimate from two points is exact however far apart they are
+        var draws = Nuts.Sample(
+            WithGradient(p => -2 * Variable.Log(1 + (p[0] - centre) * (p[0] - centre) / 3)),
+            [centre], [1], new Random(1), 1_000);
+
+        Assert.Equal(centre, draws.Quantile(p => p[0], 0.5), 0.2);
+    }
+
     // ----- errors ------
 
     [Fact]
@@ -339,6 +353,28 @@ public class NutsTests
 
         Assert.StartsWith("The gradient by p[1] is ", error.Message);
         Assert.Contains("but the values nearby say", error.Message);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1000, 1e-3)]
+    [InlineData(1.7e9, 1)]
+    [InlineData(1.7e9, 1e-3)] // only 4,000 doubles in one width
+    [InlineData(1.7e12, 1)]
+    public void Sample_WhenAGradientIsOffByAFactor_RefusesItFromAbout1Percent(double centre, double width)
+    {
+        // a Student's t again, whose log density has the derivative -4z / (3 + z^2) / width
+        Draws Draw(double factor) => Nuts.Sample(
+            p =>
+            {
+                var z = (p[0] - centre) / width;
+                return new(-2 * Math.Log(1 + z * z / 3), [factor * -4 * z / (3 + z * z) / width]);
+            },
+            [centre], [width], new Random(1), 100);
+
+        Assert.Equal(400, Draw(1).Values(p => p[0]).Length);
+        Assert.Equal(400, Draw(1.005).Values(p => p[0]).Length);
+        Assert.All([1.03, 0.97, -1, 0], factor => Assert.Throws<CalculationException>(() => Draw(factor)));
     }
 
     [Fact]
