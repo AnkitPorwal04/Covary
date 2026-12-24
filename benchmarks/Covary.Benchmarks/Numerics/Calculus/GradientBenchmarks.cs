@@ -56,7 +56,7 @@ public class GradientBenchmarks
     }, _weights);
 
     [Benchmark]
-    public Evaluation<double> Forward() => Gradient.At(weights =>
+    public Evaluation<double> ByForwardMode() => Gradient.At(weights =>
     {
         var scores = _dualX * weights;
         Dual sum = 0;
