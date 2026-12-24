@@ -9,7 +9,7 @@ namespace Covary.GaussianProcesses;
 
 /// <summary>
 /// A Gaussian process with a mean function, a covariance kernel and observation noise.
-/// Fit conditions it on observations, which gives the Posterior.
+/// The mean is 0 if none is given. Fit conditions the process on observations, which gives the Posterior.
 /// </summary>
 public sealed class GaussianProcess(
     Kernel kernel,
