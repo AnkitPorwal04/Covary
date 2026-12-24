@@ -204,9 +204,9 @@ public sealed class Draws
     {
         if (_diverged.Contains(true))
             throw new CalculationException(
-                $"{Divergences()}. If a standard deviation is close to 0 there, write each value as mean + deviation " +
-                "* z, with z as the unknown. If a value is far out, narrow the priors. If a value cannot go past a " +
-                "point, give it a lower or an upper limit");
+                $"{Divergences()}. Try a higher targetAcceptance, such as 0.99. If steps still diverge, write the " +
+                "model in another way: where a standard deviation is close to 0, each value as mean + deviation * z, " +
+                "with z as the unknown");
 
         var worst = Enumerable.Range(0, _unknowns.Value.Length).MinBy(i => _unknowns.Value[i].EffectiveDraws);
         Check($"No answer can be trusted yet, because p[{worst}]", _unknowns.Value[worst].EffectiveDraws, DrawsForMean);

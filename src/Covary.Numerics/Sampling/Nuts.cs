@@ -1,18 +1,16 @@
 using Covary.Numerics.Calculus;
 using Covary.Numerics.LinearAlgebra;
+using static Covary.Numerics.ValueChecks;
 
 namespace Covary.Numerics.Sampling;
 
 /// <summary>
-/// The No-U-Turn Sampler, a kind of Hamiltonian Monte Carlo (HMC) that needs no tuning. It draws from a distribution
-/// that is only known as a formula, such as the posterior of a Bayesian model, and follows the gradient of its density.
+/// The No-U-Turn Sampler, a kind of Hamiltonian Monte Carlo (HMC) that finds the length of its paths by itself. It
+/// draws from a distribution that is only known as a formula, such as the posterior of a Bayesian model, and follows
+/// the gradient of its density.
 /// </summary>
 public static class Nuts
 {
-    // the share of steps to accept. Long steps get further, and short ones can follow a density that bends sharply
-    private const double UsualAcceptance = 0.8;
-    private const double CarefulAcceptance = 0.99;
-
     /// <summary>
     /// Runs four chains, and gives their draws. Each draw holds a value for every unknown, in the order of initial.
     /// </summary>
@@ -35,13 +33,17 @@ public static class Nuts
     /// The value that each unknown stays above, such as 0 for a standard deviation. Use minus infinity for none.
     /// </param>
     /// <param name="upper">The value that each unknown stays below. Use infinity for none.</param>
+    /// <param name="targetAcceptance">
+    /// The share of steps to accept, above 0 and below 1. More takes shorter steps, which are slower, and can follow a
+    /// density that bends more sharply.
+    /// </param>
     /// <remarks>
     /// Choose this over Metropolis for more than about 10 unknowns. It suits up to about 200, and none that are whole
     /// numbers, or that a condition such as p[0] &lt; p[1] cuts off.
     /// <para>
-    /// Where the density bends too sharply for a step, the step diverges, and the draws can miss that part. So all is
-    /// done once more with shorter steps, which takes longer, and is usual if an unknown comes close to its limit. If a
-    /// step diverges again, Draws refuses to answer.
+    /// Where the density bends too sharply for a step, the step diverges, and the draws can miss that part, so Draws
+    /// refuses to answer. That is usual if an unknown comes close to its limit, and a targetAcceptance of 0.99 often
+    /// helps. If not, write the model in another way, or narrow the prior of a value that goes far out.
     /// </para>
     /// </remarks>
     /// <example>
@@ -56,7 +58,8 @@ public static class Nuts
     ///
     /// var draws = Nuts.Sample(
     ///     p => Gradient.ByReverseMode(LogDensity, p),
-    ///     initial: [20, 1], initialSpread: [1, 1], new Random(1), lower: [double.NegativeInfinity, 0]);
+    ///     initial: [20, 1], initialSpread: [1, 1], new Random(1), lower: [double.NegativeInfinity, 0],
+    ///     targetAcceptance: 0.95);
     /// draws.Mean(p => p[0])   // 20.3
     /// </code>
     /// </example>
@@ -71,27 +74,16 @@ public static class Nuts
         Random random,
         int drawsPerChain = 4_000,
         ReadOnlySpan<double> lower = default,
-        ReadOnlySpan<double> upper = default)
+        ReadOnlySpan<double> upper = default,
+        double targetAcceptance = 0.8)
     {
         ArgumentNullException.ThrowIfNull(logDensity);
         ArgumentNullException.ThrowIfNull(random);
         ArgumentOutOfRangeException.ThrowIfLessThan(drawsPerChain, 100);
+        CheckInsideZeroToOne(targetAcceptance, nameof(targetAcceptance));
         var start = ChainStart.Checked(initial, initialSpread, lower, upper);
         CheckGradient(logDensity, start, random);
 
-        return TrySample(logDensity, start, random, drawsPerChain, UsualAcceptance, stopIfDiverged: true)
-            ?? TrySample(logDensity, start, random, drawsPerChain, CarefulAcceptance, stopIfDiverged: false)!;
-    }
-
-    /// <summary>The draws, or null if it was stopped.</summary>
-    private static Draws? TrySample(
-        Func<Vector<double>, Evaluation<double>> logDensity,
-        ChainStart start,
-        Random random,
-        int drawsPerChain,
-        double acceptanceGoal,
-        bool stopIfDiverged)
-    {
         var chains = new Matrix<double>[ChainStart.Chains];
         var diverged = new bool[ChainStart.Chains][];
 
@@ -99,15 +91,13 @@ public static class Nuts
         {
             // not new Random(seed), whose numbers depend on each other, as Metropolis explains
             var chainRandom = new PhiloxRandom(random.NextInt64());
-            var (y, density, path) = WarmedUp(logDensity, start, chainRandom, drawsPerChain, acceptanceGoal);
+            var (y, density, path) = WarmedUp(logDensity, start, chainRandom, drawsPerChain, targetAcceptance);
 
             chains[c] = new Matrix<double>(drawsPerChain, y.Length);
             diverged[c] = new bool[drawsPerChain];
             for (var i = 0; i < drawsPerChain; i++)
             {
                 (y, density) = path.Next(y, density);
-                if (path.HasDiverged && stopIfDiverged) return null;
-
                 start.Limits.FromFree(y).AsSpan().CopyTo(chains[c].WritableRow(i));
                 diverged[c][i] = path.HasDiverged;
             }
@@ -124,7 +114,7 @@ public static class Nuts
         ChainStart start,
         Random random,
         int drawsPerChain,
-        double acceptanceGoal)
+        double targetAcceptance)
     {
         Evaluation<double> DensityAt(Vector<double> position) => start.Limits.EvaluateAt(logDensity, position);
 
@@ -148,7 +138,7 @@ public static class Nuts
         // the draws of a chain hardly resemble each other, so each counts as one
         var steps = WarmUp.StepsFor(drawsPerChain);
         var warmUp = new WarmUp(
-            start.FirstSteps(y), steps, acceptanceGoal, usualSize: Math.Pow(y.Length, -0.25), stepsForOneDraw: 1);
+            start.FirstSteps(y), steps, targetAcceptance, usualSize: Math.Pow(y.Length, -0.25), stepsForOneDraw: 1);
 
         for (var i = 0; i < steps; i++)
         {

@@ -47,7 +47,7 @@ public class NutsTests
     {
         // the rate after 0 events in 1,000 hours, with a flat prior. Its density is e^(-1000 * rate) above 0
         var draws = Nuts.Sample(
-            WithGradient(p => -1000 * p[0]), [0.01], [0.01], new Random(1), lower: [0]);
+            WithGradient(p => -1000 * p[0]), [0.01], [0.01], new Random(1), lower: [0], targetAcceptance: 0.99);
 
         // 16,000 draws are worth over 2,000 here, so a share of 0.05 has a standard error of 0.005. Allow 3
         var rate = new Exponential(1000);
@@ -60,7 +60,8 @@ public class NutsTests
     public void Sample_WhenAnUnknownHasAnUpperLimit_StaysBelowIt()
     {
         // e^x below 0 has a mean of -1 and a deviation of 1
-        var draws = Nuts.Sample(WithGradient(p => p[0]), [-1], [1], new Random(1), upper: [0]);
+        var draws = Nuts.Sample(
+            WithGradient(p => p[0]), [-1], [1], new Random(1), upper: [0], targetAcceptance: 0.99);
 
         Assert.All(draws.Values(p => p[0]), x => Assert.True(x < 0));
         Assert.Equal(-1, draws.Mean(p => p[0]), 0.1);
@@ -103,7 +104,8 @@ public class NutsTests
     {
         // from the formulas of a truncated normal: the mean is (f(lower) - f(upper)) / (F(upper) - F(lower))
         var draws = Nuts.Sample(
-            WithGradient(p => -p[0] * p[0] / 2), [0.5], [1], new Random(1), 2_000, lower: [lower], upper: [upper]);
+            WithGradient(p => -p[0] * p[0] / 2),
+            [0.5], [1], new Random(1), 2_000, lower: [lower], upper: [upper], targetAcceptance: 0.99);
 
         Assert.Equal(mean, draws.Mean(p => p[0]), 0.07);
         Assert.Equal(deviation, draws.StandardDeviation(p => p[0]), 0.05);
@@ -156,9 +158,10 @@ public class NutsTests
                 var errors = (readings - p[0]) / p[1];
                 return -errors.Dot(errors) / 2 - 3 * Variable.Log(p[1]);
             }),
-            [20, 1], [1, 0.5], new Random(1), 2_000, lower: [None, 0]);
+            [20, 1], [1, 0.5], new Random(1), 2_000, lower: [None, 0], targetAcceptance: 0.99);
 
-        Assert.Throws<CalculationException>(() => draws.Quantile(p => p[0], 0.975));
+        var error = Assert.Throws<CalculationException>(() => draws.Quantile(p => p[0], 0.975));
+        Assert.Contains("has not settled", error.Message);
     }
 
     [Fact]
@@ -177,7 +180,8 @@ public class NutsTests
             [10, 5, 1, 1, 1, 1, 1, 1, 1, 1],
             new Random(1),
             2_000,
-            lower: SpreadAboveZero);
+            lower: SpreadAboveZero,
+            targetAcceptance: 0.99);
 
         // from SciPy: all but the spread can be integrated by hand. The deviation of the first effect is 8.4
         double Effect(Vector<double> p, int school) => p[0] + p[1] * p[school + 2];
@@ -207,7 +211,12 @@ public class NutsTests
 
                 return new Evaluation<double>(value, gradient);
             },
-            [8, 10, .. Effects], [10, 5, .. Errors], new Random(1), 2_000, lower: SpreadAboveZero);
+            [8, 10, .. Effects],
+            [10, 5, .. Errors],
+            new Random(1),
+            2_000,
+            lower: SpreadAboveZero,
+            targetAcceptance: 0.99);
 
         var error = Assert.Throws<CalculationException>(() => draws.Mean(p => p[0]));
         Assert.Contains("diverged. Among them p[1] is most unusual: near", error.Message);
@@ -218,13 +227,38 @@ public class NutsTests
     }
 
     [Fact]
+    public void Sample_WhenAStepDiverges_RefusesUntilTheCallerAsksForShorterSteps()
+    {
+        // a normal cut off at 0. The log of x is what moves, and its density falls very sharply above a deviation
+        Draws HalfNormal(double targetAcceptance) => Nuts.Sample(
+            WithGradient(p => -p[0] * p[0] / 2),
+            [1], [1], new Random(1), lower: [0], targetAcceptance: targetAcceptance);
+
+        var error = Assert.Throws<CalculationException>(() => HalfNormal(0.8).Mean(p => p[0]));
+        Assert.Contains("Try a higher targetAcceptance, such as 0.99", error.Message);
+
+        // the mean is root(2 / pi)
+        Assert.Equal(0.798, HalfNormal(0.99).Mean(p => p[0]), 0.05);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(double.NaN)]
+    public void Sample_WhenTheTargetAcceptanceIsNotInsideZeroToOne_Throws(double targetAcceptance)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("targetAcceptance", () => Nuts.Sample(
+            Normal2, [0, 0], [1, 1], new Random(1), targetAcceptance: targetAcceptance));
+    }
+
+    [Fact]
     public void Sample_WhenTheBestStepChangesOnTheWay_KeepsItsStepAndCountsWhereItStays()
     {
         // x is standard normal, and y is normal with the deviation e^x. Steps diverge where x is small, so look at the
         // values themselves
         var x = Nuts.Sample(
             WithGradient(p => -p[0] * p[0] / 2 - Variable.Pow(p[1] * Variable.Exp(-p[0]), 2) / 2 - p[0]),
-            [0, 0], [1, 1], new Random(1)).Values(p => p[0]);
+            [0, 0], [1, 1], new Random(1), targetAcceptance: 0.99).Values(p => p[0]);
 
         // the normal has 0.159 below -1. For 20 seeds this was 0.135 to 0.215, and 0.057 to 0.085 for a chain that goes
         // on changing its step after the warm-up
@@ -354,7 +388,7 @@ public class NutsTests
 
                 return new Evaluation<double>(value, gradient);
             },
-            [0, 0], [1, 1], new Random(1), 1_000);
+            [0, 0], [1, 1], new Random(1), 1_000, targetAcceptance: 0.99);
 
         Assert.NotEqual(0, failures);
         Assert.InRange(draws.EffectiveDraws(p => p[0]), 400, 8_000);

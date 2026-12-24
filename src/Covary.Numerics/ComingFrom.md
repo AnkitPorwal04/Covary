@@ -224,7 +224,7 @@ There is no language for models. You write the log density as a function, up to 
 | draw | `pm.sample(1000, tune=1000)` | `model.sample(iter_sampling=1000)` | `Nuts.Sample(p => Gradient.ByReverseMode(LogDensity, p), initial, initialSpread, new Random(1))` |
 | a table of the unknowns | `az.summary(draws)` | `fit.summary()` | `draws.ToString()` |
 | the draws of one unknown | `draws.posterior["spread"]` | `fit.stan_variable("spread")` | `draws.Values(p => p[0])` |
-| shorter steps | `target_accept=0.99` | `adapt_delta=0.99` | done by itself, if a step diverged |
+| shorter steps | `target_accept=0.99` | `adapt_delta=0.99` | `targetAcceptance: 0.99` |
 
 What differs without an error:
 
