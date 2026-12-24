@@ -516,6 +516,39 @@ public class NonlinearRegressionTests
         AssertClose([2, bend], fit.Parameters, 1e-12);
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(3.3)]
+    public void Fit_WhenAPointLiesInTheCornerOfAV_FindsIt(double start)
+    {
+        // the point in the corner has the smallest error. Dual gives |x| a derivative of 0 there, and 1 or -1 beside it
+        double[] x = [0, 1, 2, 3, 4, 5, 6];
+        double[] y = [.. x.Select(x => 2 * Math.Abs(x - 3))];
+
+        var fit = NonlinearRegression.Fit(
+            x, y, [.. y.Select(y => 0.1 + y / 10)], (x, p) => p[0] * Dual.Abs(x - p[1]), [2, start]);
+
+        AssertClose([2, 3], fit.Parameters, 1e-12);
+    }
+
+    [Fact]
+    public void Fit_WhenALargeResidualHidesTheLastStepToABend_FindsIt()
+    {
+        // the last point is 1 above the flat part, which no bend can change. So |r| does not show the last 1e-9, and
+        // the last step takes the point on the bend, with the smallest error, from one side to the other
+        double[] x = [0, 1, 2, 3, 4, 5, 6, 7];
+        double[] y = [6, 4, 2, 0, 0, 0, 0, 1];
+
+        var fit = NonlinearRegression.Fit(
+            x,
+            y,
+            [0.7, 0.5, 0.3, 0.1, 0.1, 0.1, 0.1, 0.1],
+            (x, p) => x < p[1] ? p[0] * (p[1] - x) : 0 * p[0],
+            [2, 3 + 1e-9]);
+
+        AssertClose([2, 3], fit.Parameters, 1e-12);
+    }
+
     [Fact]
     public void Fit_WhenTheLastStepMovesABendPastAPoint_FindsIt()
     {
@@ -710,6 +743,24 @@ public class NonlinearRegressionTests
     }
 
     [Theory]
+    [InlineData(30)]
+    [InlineData(-30)]
+    [InlineData(40)]
+    [InlineData(-40)]
+    public void Fit_WhenTheRateStartsWhereItDoesNothing_Throws(double rate)
+    {
+        // 2 * exp(-30) is 2e-13, which is lost beside 10000, so any rate above 30 fits exactly. With a rate of -30 and
+        // exp(b * x) it is the same curve
+        var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
+            [0, 1, 2, 3, 4],
+            [10002, 10000, 10000, 10000, 10000],
+            (x, p) => p[0] * Dual.Exp(-Math.Sign(rate) * p[1] * x) + 10000,
+            [2, rate]));
+
+        Assert.StartsWith("Parameter 1 cannot be told apart", error.Message);
+    }
+
+    [Theory]
     [InlineData(-10, 1)]
     [InlineData(10, 1)]
     [InlineData(30, 2)]
@@ -777,6 +828,16 @@ public class NonlinearRegressionTests
             [1, 2, 3], [2, 4, 6], (x, p) => p[0] < 1 ? p[0] * x : double.NaN, [0.5]));
 
         Assert.Contains("did not converge", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenTheCurveHasNoValueBeyondTheAnswer_FindsIt()
+    {
+        // the points lie on 1 * x, and the curve only has a value for p up to 1. The derivatives below 1 settle p
+        var fit = NonlinearRegression.Fit(
+            [1, 2, 3], [1, 2, 3], (x, p) => p[0] <= 1 ? p[0] * x : double.NaN, [1]);
+
+        Assert.Equal(1, fit.Parameters[0]);
     }
 
     [Fact]

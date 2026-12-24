@@ -139,7 +139,8 @@ internal static class LevenbergMarquardt
         var rounding = 1000 * ofValues + 10 * ofParameters;
         if ((jacobian * step).SquaredNorm > rounding * residuals.Norm) throw NotConverged(parameters);
 
-        CheckSettled(curve, parameters, jacobian, ofValues + ofParameters);
+        // rounding to the nearest double moves the curve by at most half of the gap between doubles
+        CheckSettled(curve, parameters, jacobian, (ofValues + ofParameters) / 2);
 
         // |r| is flat at its minimum, so it only shows half of the digits of the parameters. This step finds the rest
         var answer = parameters + step;
@@ -147,11 +148,11 @@ internal static class LevenbergMarquardt
         if (answerResiduals.Norm <= residuals.Norm + rounding)
         {
             // exp(-b) comes closer and closer to 0 as b grows. Each step adds 1 to b, and makes its column e times
-            // shorter. Near an answer the last step hardly changes J, so refuse one that halves a column
+            // shorter. Near an answer the last step hardly changes J
             var last = Jacobian.At(curve, answer);
             for (var j = 0; j < parameters.Length; j++)
             {
-                if (last.Column(j).Norm < jacobian.Column(j).Norm / 2) throw NotConverged(parameters);
+                if (ChangesByHalf(j, jacobian, last)) throw NotConverged(parameters);
             }
 
             return (answer, answerResiduals, qr);
@@ -176,29 +177,37 @@ internal static class LevenbergMarquardt
         Matrix<double> jacobian,
         double rounding)
     {
-        // move each parameter up until the curve moves by one rounding. A column that changes by more than its own
-        // length is only rounding too, and could just as well be 0. Then a move down changes it as well. If it does
-        // not, the curve bends at one of the points, as in max(0, b - x) with b = 2 and a point at 2
+        // move each parameter as far as rounding hides. If a column of J changes by more than half of itself both ways,
+        // it is only rounding too, and could just as well be 0
         for (var j = 0; j < parameters.Length; j++)
         {
             var distance = rounding / jacobian.Column(j).Norm;
-            var up = Change(j, distance);
+            var up = After(j, distance);
 
             for (var k = 0; k < parameters.Length; k++)
             {
-                var length = jacobian.Column(k).Norm;
-                if (up.Column(k).Norm > length && Change(j, -distance).Column(k).Norm > length / 2)
+                if (ChangesByHalf(k, jacobian, up) && ChangesByHalf(k, jacobian, After(j, -distance)))
                     throw NotDistinct(k, parameters);
             }
         }
 
-        Matrix<double> Change(int parameter, double distance)
+        Matrix<double> After(int parameter, double change)
         {
             var moved = parameters[..];
-            moved[parameter] += distance;
+            moved[parameter] += change;
 
-            return Jacobian.At(curve, moved) - jacobian;
+            return Jacobian.At(curve, moved);
         }
+    }
+
+    /// <summary>Whether every entry of a column changes by more than half of itself.</summary>
+    private static bool ChangesByHalf(int column, Matrix<double> before, Matrix<double> after)
+    {
+        // every entry, because max(0, b - x) has a corner. If b passes one of the points, the entry of that point jumps
+        // between 0 and 1, but the others still settle b. True for NaN, which exp gives after a very long move
+        return Enumerable.Range(0, before.Rows).All(i =>
+            before[i, column] == 0 ||
+            !(Math.Abs(after[i, column] - before[i, column]) <= Math.Abs(before[i, column]) / 2));
     }
 
     private static void CheckFiniteStart(Vector<double> values)
