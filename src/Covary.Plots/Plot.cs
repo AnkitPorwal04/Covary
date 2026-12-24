@@ -20,6 +20,7 @@ public sealed partial class Plot
     /// <summary>The names of the places 0, 1, 2 and so on along the x axis, if its bars or boxes have them.</summary>
     internal string[]? PlaceNames { get; private set; }
 
+    /// <summary>Written smaller if it is long. One that is still too long is cut off, and so is a long label.</summary>
     public string? Title { get; set; }
 
     public string? XLabel { get; set; }
@@ -109,7 +110,7 @@ public sealed partial class Plot
 
     /// <summary>
     /// Draws a named bar for each height, such as the probabilities of tails and heads. They stand at x = 0, 1, 2 and
-    /// so on. Names that do not fit are left out.
+    /// so on. Names that do not fit are left out. A second set stands in the same places, and is drawn over the first.
     /// </summary>
     public void Bars(
         ReadOnlySpan<string> names,
@@ -129,6 +130,7 @@ public sealed partial class Plot
     /// <summary>
     /// Divides the range of the values into equal bins, and draws a bar for how many values fall in each.
     /// With density, the areas of the bars add up to 1, like the area under a probability density, so the two compare.
+    /// Without a number of bins, n values get 2 * n^(1/3) by the Rice rule, or a single one if they are all equal.
     /// </summary>
     /// <remarks>
     /// A value on the edge between two bins goes in the one on its right, and the largest value in the last bin. With
@@ -205,7 +207,8 @@ public sealed partial class Plot
     }
 
     /// <summary>
-    /// Draws the figure as an SVG document, with its size in pixels. The plot is not changed.
+    /// Draws the figure as an SVG document, with its size in pixels. The plot is not changed. With EqualScales, or
+    /// without Axes, the figure is cut to fit, so it can be narrower or lower than this.
     /// To save it, call File.WriteAllText("plot.svg", plot.ToSvg()).
     /// </summary>
     public string ToSvg(int width = 800, int height = 450) => PlotRenderer.Render(this, width, height);
