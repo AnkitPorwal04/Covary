@@ -56,6 +56,165 @@ public class BootstrapTests
     }
 
     [Fact]
+    public void ConfidenceIntervalFor_WhenDifferentEstimatesAreClose_TellsThemApart()
+    {
+        // the variances 0 and 2 of the test above, moved up by 1e13. The middle 50% still starts at the 2
+        double[] sample = [0, 3, 3];
+
+        var interval = Bootstrap.ConfidenceIntervalFor(
+            sample, x => 1e13 + x.PopulationVariance(), 0.5, new Random(1));
+
+        Assert.Equal(new ConfidenceInterval(1e13 + 2, 1e13 + 2, 0.5), interval);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0, 1e100)] // other units
+    [InlineData(0.4, 1)] // the statistic of the sample is 0, but for rounding
+    public void ConfidenceIntervalFor_WhenEqualEstimatesRoundDifferently_CountsThemAsEqual(double origin, double unit)
+    {
+        // the number of 1s in a resample is binomial, with 10 draws and p = 0.4. By hand, 38.2% have fewer than 4 and
+        // 25.1% have 4, so bias = quantile(0.382 + 0.251 / 2) = 0.02, and the ends are at the shares 0.027 and 0.977
+        // at most 0 has the probability 0.006, 1 has 0.046, 6 has 0.945 and 7 has 0.988, so the ends are 1 and 7
+        double[] sample = [0, 0, 0, unit, unit, unit, unit, 0, 0, 0];
+
+        var interval = Bootstrap.ConfidenceIntervalFor(
+            sample, x => x.Mean() - unit * origin, 0.95, new Random(1));
+
+        Assert.Equal(0.1 - origin, interval.Lower / unit, tolerance: 1e-12);
+        Assert.Equal(0.7 - origin, interval.Upper / unit, tolerance: 1e-12);
+    }
+
+    [Fact]
+    public void ConfidenceIntervalFor_WhenTheSampleIsInAnotherOrder_CountsTheSameEstimatesAsEqual()
+    {
+        // the ten answers of the test above, starting from each of them in turn
+        double[] answers = [0, 0, 0, 1, 1, 1, 1, 0, 0, 0];
+
+        for (var first = 0; first < answers.Length; first++)
+        {
+            double[] sample = [.. answers[first..], .. answers[..first]];
+            var interval = Bootstrap.ConfidenceIntervalFor(sample, x => x.Mean(), 0.95, new Random(1));
+
+            Assert.Equal(0.1, interval.Lower, tolerance: 1e-12);
+            Assert.Equal(0.7, interval.Upper, tolerance: 1e-12);
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 0, 0.1)] // ratings, where many estimates are equal
+    [InlineData(1_000, 0, 0.01)] // hardly any are
+    [InlineData(5, 1000.1, 1)] // the total is much larger than the statistic, and rounds by more
+    [InlineData(5, -0.3, 0.1)] // some values are negative or 0
+    [InlineData(5, 0, 1e-100)]
+    public void ConfidenceIntervalFor_WhenWholeNumbersAreMovedAndScaled_MovesAndScalesTheInterval(
+        int largest, double start, double unit)
+    {
+        // totals of whole numbers are exact, so equal estimates are equal there. The same seed draws the same resamples
+        var random = new Random(1);
+        for (var i = 0; i < 25; i++)
+        {
+            var whole = new int[random.Next(3, 12)];
+            for (var j = 0; j < whole.Length; j++) whole[j] = random.Next(1, largest + 1);
+            double[] sample = [.. whole.Select(value => start + unit * value)];
+            var n = whole.Length;
+
+            var total = Bootstrap.ConfidenceIntervalFor(whole, x => x.Sum(), 0.9, new Random(i), resamples: 500);
+            var mean = Bootstrap.ConfidenceIntervalFor(
+                sample, x => x.Sum() / n - start, 0.9, new Random(i), resamples: 500);
+            AssertInterval(total.Lower / n, total.Upper / n, mean, unit);
+
+            // n^2 * variance = n * sum(x^2) - sum(x)^2
+            var squares = Bootstrap.ConfidenceIntervalFor(
+                whole, x => n * x.Sum(v => v * v) - x.Sum() * x.Sum(), 0.9, new Random(i), resamples: 500);
+            var variance = Bootstrap.ConfidenceIntervalFor(
+                sample, x => x.PopulationVariance(), 0.9, new Random(i), resamples: 500);
+            AssertInterval(squares.Lower / n / n, squares.Upper / n / n, variance, unit * unit);
+        }
+
+        void AssertInterval(double lower, double upper, ConfidenceInterval actual, double scale)
+        {
+            Assert.Equal(lower, actual.Lower / scale, tolerance: 1e-9 * largest * largest);
+            Assert.Equal(upper, actual.Upper / scale, tolerance: 1e-9 * largest * largest);
+        }
+    }
+
+    [Theory]
+    [InlineData(100, 1.5e-8, 1000 + 1.5e-8)] // the quartiles are 200 apart, so 2e-8 is allowed
+    [InlineData(100, -1.5e-8, 1000 - 1.5e-8)]
+    [InlineData(100, 3e-8, 900)]
+    [InlineData(100, -3e-8, 1100)]
+    [InlineData(0.001, 8e-12, 1000 + 8e-12)] // they are close, so 1e-14 of the 1000 is allowed, which is 1e-11
+    [InlineData(0.001, -8e-12, 1000 - 8e-12)]
+    [InlineData(0.001, 2e-11, 999.999)]
+    [InlineData(0.001, -2e-11, 1000.001)]
+    public void ConfidenceIntervalFor_WhenEstimatesAreAlmostEqual_AllowsOnlyForRounding(
+        double distance, double gap, double expected)
+    {
+        // the sample gives 1000, and 40 of the resamples 1000 + gap, with 30 below and 30 above. If those 40 are equal,
+        // half are below, and the middle 30% is among them. Otherwise 30 or 70 are below, and both ends move out of
+        // them. The ten wild estimates must not change that
+        double[] resamples =
+        [
+            .. Enumerable.Repeat(-1e15, 5), .. Enumerable.Repeat(1000 - distance, 25),
+            .. Enumerable.Repeat(1000 + gap, 40),
+            .. Enumerable.Repeat(1000 + distance, 25), .. Enumerable.Repeat(1e15, 5)
+        ];
+        var values = new Queue<double>([1000, .. resamples]);
+
+        var interval = Bootstrap.ConfidenceIntervalFor(
+            [1, 2], _ => values.Dequeue(), 0.3, new Random(1), resamples: 100);
+
+        Assert.Equal(new ConfidenceInterval(expected, expected, 0.3), interval);
+    }
+
+    [Fact]
+    public void ConfidenceIntervalFor_WhenAFewEstimatesAreHuge_StillTellsTheOthersApart()
+    {
+        // a resample of one repeated value has a deviation of 0, or about 1e-16 after rounding, and a ratio of 1e15
+        // listing all 6^6 resamples in fractions, 32% have a smaller ratio than the sample and 3% the same. So the ends
+        // are at the shares 0.002 and 0.846, which are 2.74 and 6.61
+        double[] sample = [1.6, 1.8, 2.3, 2.5, 2.3, 3.2];
+
+        var interval = Bootstrap.ConfidenceIntervalFor(sample, MeanOverDeviation, 0.95, new Random(1));
+
+        Assert.Equal(2.74, interval.Lower, tolerance: 0.1);
+        Assert.Equal(6.61, interval.Upper, tolerance: 0.1);
+
+        static double MeanOverDeviation(double[] x)
+        {
+            var mean = x.Average();
+            return mean / Math.Sqrt(x.Sum(value => (value - mean) * (value - mean)) / (x.Length - 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ConfidenceIntervalFor_WhenEstimatesDifferOnlyByRounding_CountsThemAsEqual(int sign)
+    {
+        // every ratio is 0.8, but the sample gives 0.8000000000000003, and each of these resamples a little less
+        (double Price, double Weight)[] sample = [(0.8, 1), (0.72, 0.9), (3.04, 3.8), (2.56, 3.2)];
+
+        var interval = Bootstrap.ConfidenceIntervalFor(
+            sample, x => sign * x.Sum(item => item.Price) / x.Sum(item => item.Weight), 0.95, new Random(1),
+            resamples: 200);
+
+        Assert.Equal(sign * 0.8, interval.Lower, tolerance: 1e-14);
+        Assert.Equal(sign * 0.8, interval.Upper, tolerance: 1e-14);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.1)]
+    public void ConfidenceIntervalFor_WhenNoValueDiffers_IsThatValue(double value)
+    {
+        var interval = Bootstrap.ConfidenceIntervalFor([value, value, value], x => x.Mean(), 0.95, new Random(1));
+
+        Assert.Equal(new ConfidenceInterval(value, value, 0.95), interval);
+    }
+
+    [Fact]
     public void ConfidenceIntervalFor_WhenStatisticIsTheMeanOfALargeSample_AgreesWithTheFormula()
     {
         var sample = Normal.FromStandardDeviation(170, 10).Sample(new Random(1), 1_000);
@@ -154,16 +313,18 @@ public class BootstrapTests
         Assert.Contains("the same value every time", ofResample.Message);
     }
 
-    [Fact]
-    public void ConfidenceIntervalFor_WhenEveryResampleGivesLess_Throws()
+    [Theory]
+    [InlineData(1, "Every resample gives less than the sample, 20")]
+    [InlineData(-1, "Every resample gives more than the sample, -20")]
+    public void ConfidenceIntervalFor_WhenEveryResampleIsOnOneSide_Throws(int sign, string message)
     {
         // all 20 values are different, and one resample in 40 million has them all
         double[] sample = [.. Enumerable.Range(1, 20)];
 
         var error = Assert.Throws<CalculationException>(
-            () => Bootstrap.ConfidenceIntervalFor(sample, x => x.Distinct().Count(), 0.95, new Random(1)));
+            () => Bootstrap.ConfidenceIntervalFor(sample, x => sign * x.Distinct().Count(), 0.95, new Random(1)));
 
-        Assert.Contains("Every resample gives less than the sample, 20", error.Message);
+        Assert.Contains(message, error.Message);
     }
 
     [Fact]

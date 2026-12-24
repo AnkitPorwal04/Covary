@@ -266,6 +266,34 @@ public class GaussianProcessTrainerTests
     }
 
     [Fact]
+    public void Train_WhenTheOptimizerAddsAPrior_KeepsTheLowestSum()
+    {
+        // as above, -score is 1/2 * (1 / t + log(t)) plus a constant: 0.5 for t = 1, and 0.82 for t = 4
+        // a normal prior on log(noise) around log(2) adds log(noise / 2)^2 / 2: 0.96 for a noise of 0.5, and 0 for 2
+        // so the first start has the higher score, but the second has the lower sum, 0.82 against 1.46
+        GaussianProcess[] starts = [new(new Rbf(1, 0.5), 0.5), new(new Rbf(1, 2), 2)];
+        var optimizer = new StayAndAdd(logSettings => Math.Pow(logSettings[2] - Math.Log(2), 2) / 2);
+
+        var result = new GaussianProcessTrainer(optimizer).Train([0], [1], starts);
+
+        Assert.Equal(2, result.Model.NoiseVariance, precision: 12);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.NegativeInfinity)]
+    public void Train_WhenAnOptimizerReturnsAValueThatIsNotFinite_LeavesThatStartOut(double value)
+    {
+        // no number is below NaN, so a first result with that value would never be replaced
+        GaussianProcess[] starts = [new(new Rbf(1, 2), 2), new(new Rbf(1, 0.5), 0.5)];
+        var optimizer = new StayAndAdd(logSettings => logSettings[2] > 0 ? value : 0);
+        var trainer = new GaussianProcessTrainer(optimizer);
+
+        Assert.Equal(0.5, trainer.Train([0], [1], starts).Model.NoiseVariance, precision: 12);
+        Assert.Throws<CalculationException>(() => trainer.Train([0], [1], starts[0]));
+    }
+
+    [Fact]
     public void Train_WhenBestStartDidNotConverge_KeepsItAndSaysSo()
     {
         // with a length scale far below the gap, the observations are unrelated. The best total variance for them is
@@ -412,6 +440,21 @@ public class GaussianProcessTrainerTests
             var evaluation = objective(Final);
 
             return new OptimizationResult<double>(Final, evaluation.Value, evaluation.Gradient, 7, reason);
+        }
+    }
+
+    /// <summary>Stops at the start, and adds a term of its own to the objective, such as a prior.</summary>
+    private sealed class StayAndAdd(Func<Vector<double>, double> term) : IGradientOptimizer<double>
+    {
+        public OptimizationResult<double> Minimize(
+            Func<Vector<double>, Evaluation<double>> objective,
+            ReadOnlySpan<double> initial)
+        {
+            var position = Vector<double>.From(initial);
+            var (value, gradient) = objective(position);
+
+            return new OptimizationResult<double>(
+                position, value + term(position), gradient, 0, TerminationReason.MaximumIterations);
         }
     }
 
