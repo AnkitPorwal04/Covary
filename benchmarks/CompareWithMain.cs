@@ -25,8 +25,9 @@ try
 catch (InvalidOperationException)
 {
     // a benchmark that is new on the branch can call what main does not have, and then there is nothing to compare
-    string[] newFiles = ["diff", "--name-only", "--diff-filter=A", start, "HEAD", "--", "benchmarks/Covary.Benchmarks"];
-    foreach (var file in Run("git", newFiles).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+    var newFiles = Run(
+        "git", "diff", "--name-only", "--diff-filter=A", start, "HEAD", "--", "benchmarks/Covary.Benchmarks");
+    foreach (var file in newFiles.Split('\n', StringSplitOptions.RemoveEmptyEntries))
     {
         Console.WriteLine($"Left out, because main cannot build the new benchmarks: {file}");
         File.Delete(Path.Combine(main, file));
