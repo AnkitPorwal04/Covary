@@ -21,16 +21,17 @@ public static class Bootstrap
     /// The confidence is approximate, and a small sample gives intervals that are too narrow: with 10 normal values,
     /// 95% intervals contain the true standard deviation only 81% of the time. More resamples do not help. It fails for
     /// a maximum, a minimum, a quantile close to one, or a count of different values, because no resample has a value
-    /// that is not in the sample.
+    /// that is not in the sample. If most values are equal, their median can be the same in nearly every resample, and
+    /// then both ends are that median.
     /// <para>
     /// This is the bias-corrected percentile method (BC). SciPy uses BCa by default, which gives other ends, because it
     /// also corrects for skew.
     /// </para>
     /// </remarks>
     /// <exception cref="CalculationException">
-    /// The statistic of the sample or of a resample is not finite, or that of a resample throws one of these, such as a
-    /// correlation when one pair was drawn every time. With more values that is rare. Or every resample gives less than
-    /// the sample, or every one more.
+    /// The sample does not vary. Or the statistic of the sample or of a resample is not finite, or that of a resample
+    /// throws one of these, such as a correlation when one pair was drawn every time. With more values that is rare. Or
+    /// every resample gives less than the sample, or every one more.
     /// </exception>
     public static ConfidenceInterval ConfidenceIntervalFor<T>(
         ReadOnlySpan<T> sample,
@@ -49,6 +50,9 @@ public static class Bootstrap
         if (resamples < needed)
             throw new ArgumentOutOfRangeException(
                 nameof(resamples), resamples, $"A confidence of {confidence} needs at least {needed} resamples");
+
+        if (sample.ToArray().Distinct().Count() == 1)
+            throw new CalculationException("sample does not vary, so every resample would be the same");
 
         var ofSample = statistic(sample.ToArray());
         if (!double.IsFinite(ofSample))
