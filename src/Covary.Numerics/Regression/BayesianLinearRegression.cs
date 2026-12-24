@@ -234,8 +234,17 @@ public sealed class BayesianLinearRegression
     /// How well each y is predicted by all the other points: the log of the density that they give to it. Of two fits
     /// to the same y, the one with the larger sum is likely to predict new points better.
     /// </summary>
-    /// <remarks>A confidence interval for the mean of the differences, point by point, says how sure that is.</remarks>
-    /// <exception cref="CalculationException">Without one of the points, the others lie on a line.</exception>
+    /// <remarks>
+    /// A confidence interval for the mean of the differences, point by point, says how sure that is.
+    /// <para>
+    /// A point far from the others, or the only one of its month, takes as long as a whole fit, because the others
+    /// are fitted again.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="CalculationException">
+    /// Without one of the points, the others lie on a line. Or one prior is so wide that rounding hides the other
+    /// inputs there.
+    /// </exception>
     public Vector<double> LeaveOneOut()
     {
         // for one size of the noise, the line without point i misses y_i by residual_i / free_i, with a variance of

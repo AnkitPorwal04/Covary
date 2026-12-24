@@ -298,6 +298,8 @@ public class BayesianLinearRegressionTests
     [InlineData(6, 1e6, 1, -11.5619250804918)]
     [InlineData(6, 1e8, 1, -16.1670989218584)]
     [InlineData(6, 1e6, 1e-5, -0.0505309430780938)]
+    [InlineData(6, 130, 1e-3, 4.32027371877632)]
+    [InlineData(6, 1000, 1e-5, 6.86090673291143)]
     public void LeaveOneOut_WhenAPointIsVeryFar_AgreesWithMpmath(int near, double far, double scale, double expected)
     {
         double[] errors = [0.1, -0.2, 0.1, 0, 0.2, -0.1, 0.1];
