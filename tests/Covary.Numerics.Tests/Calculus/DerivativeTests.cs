@@ -146,6 +146,14 @@ public class DerivativeTests
         AssertDoesNotConverge(x => Math.Exp(-Math.Pow(x, 8)) + tilt * Math.Abs(x), 0);
     }
 
+    [Fact]
+    public void At_WhenAFlatFunctionHasATinyCorner_IgnoresItOnlyBelowTheAccuracy()
+    {
+        // from 0 to 1/128 the slope of sin(x)^12 is 128^-11 = 6.6e-24, and 1e-7 of that is 6.6e-31
+        Assert.Equal(0, Derivative.At(x => Math.Pow(Math.Sin(x), 12) + 1e-31 * Math.Abs(x), 0, largestStep: 1));
+        AssertDoesNotConverge(x => Math.Pow(Math.Sin(x), 12) + 1e-30 * Math.Abs(x), 0);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(30)]
@@ -287,6 +295,13 @@ public class DerivativeTests
         AssertDoesNotConverge(x => 1 + size * Math.Max(0, x), 0);
         AssertDoesNotConverge(x => x < 0 ? 1 : 1 + size, 0);
         AssertDoesNotConverge(x => 1 + size * Math.Cbrt(x), 0);
+    }
+
+    [Fact]
+    public void At_WhenBothSidesDifferByMoreThanRounding_Throws()
+    {
+        // 9.997e-8 from the left and 1.0003e-7 from the right, where rounding explains a difference of 1e-12 at most
+        AssertDoesNotConverge(x => 1 + 1e-7 * x + 3e-11 * Math.Abs(x), 0);
     }
 
     [Theory]
