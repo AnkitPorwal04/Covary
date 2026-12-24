@@ -1,5 +1,5 @@
 // Times benchmarks of this branch against main, in turns on one machine:
-//     dotnet run benchmarks/Compare.cs -- Matrix Fourier
+//     dotnet run benchmarks/CompareWithMain.cs -- Matrix Fourier
 // Commit first: main is timed with the benchmarks of the last commit, and the branch with those on disk
 using System.Diagnostics;
 using System.Text.Json;
@@ -13,9 +13,27 @@ var processor = "";
 // a copy of the branch, but with the library from where it left main, so nothing else differs
 if (Directory.Exists(main)) Directory.Delete(main, recursive: true);
 Run("git", "clone", "--quiet", branch, main);
-Run("git", "-C", main, "checkout", "--no-overlay", Run("git", "merge-base", "origin/main", "HEAD").Trim(), "--", "src");
+var start = Run("git", "merge-base", "origin/main", "HEAD").Trim();
+Run("git", "-C", main, "checkout", "--no-overlay", start, "--", "src");
 var times = new Dictionary<string, List<Dictionary<string, double>>> { [main] = [], [branch] = [] };
-foreach (var folder in times.Keys) Run("dotnet", "build", folder + "/benchmarks/Covary.Benchmarks", "-c", "Release");
+
+Build(branch);
+try
+{
+    Build(main);
+}
+catch (InvalidOperationException)
+{
+    // a benchmark that is new on the branch can call what main does not have, and then there is nothing to compare
+    string[] newFiles = ["diff", "--name-only", "--diff-filter=A", start, "HEAD", "--", "benchmarks/Covary.Benchmarks"];
+    foreach (var file in Run("git", newFiles).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+    {
+        Console.WriteLine($"Left out, because main cannot build the new benchmarks: {file}");
+        File.Delete(Path.Combine(main, file));
+    }
+
+    Build(main);
+}
 
 for (var round = 0; round < rounds; round++)
 {
@@ -56,6 +74,9 @@ Dictionary<string, double> Time(string folder)
         benchmark => benchmark.GetProperty("FullName").GetString()!.Split('.', 4)[^1],
         benchmark => benchmark.GetProperty("Statistics").GetProperty("Min").GetDouble());
 }
+
+static void Build(string folder) =>
+    Run("dotnet", "build", folder + "/benchmarks/Covary.Benchmarks", "-c", "Release");
 
 static double Median(double[] values) => values.Order().Skip(rounds / 2 - 1).Take(2).Average();
 
