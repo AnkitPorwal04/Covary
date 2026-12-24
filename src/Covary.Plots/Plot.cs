@@ -217,7 +217,7 @@ public sealed partial class Plot
             throw new ArgumentException("The plot already has other names along x", nameof(names));
     }
 
-    private void Add(
+    private Series Add(
         SeriesKind kind,
         ReadOnlySpan<double> x,
         ReadOnlySpan<double> lower,
@@ -227,10 +227,23 @@ public sealed partial class Plot
         double barWidth = 0)
     {
         var seriesColor = color ?? LeastUsedColor();
-        var series = new Series(kind, x.ToArray(), lower.ToArray(), upper.ToArray(), label, seriesColor, barWidth);
+
+        // a colour that the caller chose is left as it is, because a match may be meant
+        var dashed = color is null && Series.Any(s => s.Kind == kind && s.Color == seriesColor);
+        var series = new Series(
+            kind,
+            x.ToArray(),
+            lower.ToArray(),
+            upper.ToArray(),
+            label,
+            seriesColor,
+            barWidth,
+            dashed);
         if (series.Runs().Count == 0) throw new ArgumentException("Every point has a NaN, so there is nothing to draw");
 
         _marks.Add(series);
+
+        return series;
     }
 
     /// <summary>Picks the colour that the fewest series have. Ties go to the first in the palette.</summary>

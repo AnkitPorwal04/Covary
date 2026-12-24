@@ -37,16 +37,15 @@ public sealed partial class Plot
             (x[i], boxes[i]) = (i, BoxSummary.Of(groups[i]));
         }
 
-        var boxColor = color ?? LeastUsedColor();
-        Add(
+        var series = Add(
             SeriesKind.Boxes,
             x,
             [.. boxes.Select(box => box.LowerQuartile)],
             [.. boxes.Select(box => box.UpperQuartile)],
             label,
-            boxColor,
+            color,
             BarLayout.BoxWidth);
-        _marks.Add(new BoxPlot(boxes, boxColor));
+        _marks.Add(new BoxPlot(boxes, series.Color));
         PlaceNames = names.ToArray();
     }
 }

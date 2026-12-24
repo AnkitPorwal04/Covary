@@ -29,7 +29,7 @@ internal sealed partial class PlotRenderer
             // M moves to the first point, and each L draws a straight line to the next
             // a point between two gaps has no neighbour, so a thicker line back to itself with round ends makes a dot
             if (points.Count == 1) DrawStroke($"M{Pixel(points[0])}L{Pixel(points[0])}", series.Color, width: 5);
-            else DrawStroke("M" + string.Join("L", points.Select(Pixel)), series.Color);
+            else DrawStroke("M" + string.Join("L", points.Select(Pixel)), series.Color, dashed: series.Dashed);
         }
     }
 
@@ -37,7 +37,7 @@ internal sealed partial class PlotRenderer
     {
         foreach (var (x, y) in series.X.Zip(series.Upper))
         {
-            if (!double.IsNaN(y)) DrawDot(_area.MapX(x), _area.MapY(y), series.Color);
+            if (!double.IsNaN(y)) DrawPoint(series, _area.MapX(x), _area.MapY(y));
         }
     }
 
@@ -58,7 +58,7 @@ internal sealed partial class PlotRenderer
             var bottom = series.X[run].Zip(series.Lower[run]).Reverse();
             var outline = _area.MapLine(top.Concat(bottom), closed: true);
 
-            if (outline.Count > 0) DrawFill("M" + string.Join("L", outline.Select(Pixel)) + "Z", series.Color);
+            if (outline.Count > 0) DrawArea(series, "M" + string.Join("L", outline.Select(Pixel)) + "Z");
         }
     }
 
@@ -87,7 +87,7 @@ internal sealed partial class PlotRenderer
             path.Append($"M{Number(left)} {bottom}V{Number(_area.MapY(upper))}H{Number(right)}V{bottom}Z");
         }
 
-        DrawBlocks(path.ToString(), series.Color);
+        DrawArea(series, path.ToString());
     }
 
     private void DrawErrorBars(ErrorBars bars)
