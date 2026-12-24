@@ -26,7 +26,7 @@ public sealed class PreviewTests : IAsyncLifetime
 
     private string LessonFile => Path.Combine(_folder.FullName, "content/Learn/Probability/CoinFlips.md");
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(LessonFile)!);
         File.WriteAllText(LessonFile, Lesson);
@@ -49,7 +49,7 @@ public sealed class PreviewTests : IAsyncLifetime
         _browser.BaseAddress = new Uri(await started.Task);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
         await _preview;
