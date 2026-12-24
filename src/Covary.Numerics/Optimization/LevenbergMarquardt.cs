@@ -127,9 +127,17 @@ internal static class LevenbergMarquardt
         }
 
         // the Gauss-Newton step d would still lower |r| by about |J * d|^2 / (2 * |r|). At a minimum that is lost in
-        // the rounding of the curve, about 2e-16 * |y|. Allow 1000 times as much, as a curve can round many times
+        // the rounding of the curve, about 2e-16 of |y| or |r|. Allow 1000 times that, as a curve can round many times
         var step = qr.SolveClosest(residuals);
-        var rounding = 1000 * Rounding.MachineEpsilon<double>() * y.Norm;
+        var rounding = 1000 * Rounding.MachineEpsilon<double>() * Math.Max(y.Norm, residuals.Norm);
+
+        // both can be small where the terms of the curve are not, as in (x - a)^2 + (y - b)^2 - c^2 = 0 for a circle.
+        // Rounding a parameter p_j moves the curve by up to 2e-16 * |p_j| * |column j of J|. Allow 10 times that
+        for (var j = 0; j < parameters.Length; j++)
+        {
+            rounding += 10 * Rounding.MachineEpsilon<double>() * Math.Abs(parameters[j]) * jacobian.Column(j).Norm;
+        }
+
         if ((jacobian * step).SquaredNorm > rounding * residuals.Norm) throw NotConverged(parameters);
 
         // |r| is flat at its minimum, so it only shows half of the digits of the parameters. This step finds the rest
