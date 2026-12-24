@@ -9,6 +9,9 @@ internal sealed record PlotArea(double Left, double Top, double Width, double He
     // Chrome stops drawing some shapes that reach beyond about 1e10 pixels, so stop short of that
     private const double FurthestPixel = 1e9;
 
+    // in pixels, so far out that the head of an arrow that is cut stays hidden, however low the plot is
+    private const double CutDistance = 1000;
+
     public AxisScale XScale { get; init; } = AxisScale.Linear;
 
     public AxisScale YScale { get; init; } = AxisScale.Linear;
@@ -22,19 +25,19 @@ internal sealed record PlotArea(double Left, double Top, double Width, double He
     public double MapY(double y) => KeepDrawable(PixelY(y));
 
     /// <summary>
-    /// Maps joined points, and cuts off what is over a whole frame outside. Pulling in only the end of a slanted line
-    /// would turn it. With closed, the last point is joined to the first.
+    /// Maps joined points, and cuts off what is far outside. Pulling in only the end of a slanted line would turn
+    /// it. With closed, the last point is joined to the first.
     /// </summary>
     public List<(double X, double Y)> MapLine(IEnumerable<(double X, double Y)> points, bool closed = false)
     {
         // Sutherland-Hodgman clipping cuts along one side after the other. A line that leaves and comes back follows
         // the cut in between, where nobody sees it, so it stays in one piece
         List<(double X, double Y)> line = [.. points.Select(point => (PixelX(point.X), PixelY(point.Y)))];
-        line = Cut(line, closed, point => point.X - (Left - Width));
-        line = Cut(line, closed, point => Right + Width - point.X);
-        line = Cut(line, closed, point => point.Y - (Top - Height));
+        line = Cut(line, closed, point => point.X - (Left - CutDistance));
+        line = Cut(line, closed, point => Right + CutDistance - point.X);
+        line = Cut(line, closed, point => point.Y - (Top - CutDistance));
 
-        return Cut(line, closed, point => Bottom + Height - point.Y);
+        return Cut(line, closed, point => Bottom + CutDistance - point.Y);
     }
 
     /// <summary>Keeps the part of a line where the distance inside one side is not negative.</summary>

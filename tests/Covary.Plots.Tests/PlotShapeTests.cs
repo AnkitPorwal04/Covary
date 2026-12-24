@@ -217,6 +217,19 @@ public class PlotShapeTests
     }
 
     [Fact]
+    public void Arrow_WhenItsTipIsFarAboveALowPlot_HasNoHeadInIt()
+    {
+        // 100 across and 1 up share a scale, so the figure is 800 by 8 pixels, lower than the head of an arrow
+        var plot = new Plot { Axes = false, XLimits = (0, 100), YLimits = (0, 1) };
+        plot.Arrow((50, 0.5), (50, 1000));
+
+        var figure = new SvgFigure(plot.ToSvg(width: 800, height: 450));
+
+        Assert.Equal(8, figure.Height);
+        Assert.All(Corners(Assert.Single(figure.Shapes("polygon"))), corner => Assert.True(corner.Y < 0));
+    }
+
+    [Fact]
     public void Marks_WhenTheyAreFarOutside_AreLeftOut()
     {
         var plot = SquarePlot();
