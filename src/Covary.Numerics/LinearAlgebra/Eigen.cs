@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Numerics.Tensors;
 using static Covary.Numerics.LinearAlgebra.MatrixChecks;
 using Complex = System.Numerics.Complex;
@@ -77,8 +78,11 @@ public sealed class Eigen
         var largest = a.LargestMagnitude;
         var scale = largest == 0 ? 1 : Math.Pow(2, Math.Floor(Math.Log2(largest)));
 
+        // with the axes listed block by block, every entry below the blocks is exactly 0, and stays 0
+        // so no rotation mixes two blocks, and what is large in one adds no rounding error to another
         var n = a.Rows;
-        var balanced = a / scale;
+        var (listed, _) = FindBlocks(a);
+        var balanced = Matrix<double>.Create(n, n, (i, j) => a[listed[i], listed[j]] / scale);
         var units = Balance(balanced);
         var negligible = Rounding.MachineEpsilon<double>() * balanced.LargestMagnitude;
 
@@ -87,7 +91,7 @@ public sealed class Eigen
         // that is the Schur form of the balanced matrix
         // then h * x = value * x is easy to solve, and A * (axes * x) = axes * h * x = value * (axes * x)
         var h = Matrix<Complex>.Create(n, n, (i, j) => balanced[i, j]);
-        var axes = Matrix<Complex>.Create(n, n, (i, j) => i == j ? units[i] : 0);
+        var axes = Matrix<Complex>.Create(n, n, (i, j) => i == listed[j] ? units[j] : 0);
         ReduceToHessenberg(h, axes);
         ReduceToBlocks(h, axes, negligible);
         SplitBlocks(h, axes);
@@ -119,6 +123,34 @@ public sealed class Eigen
         var isNearlyDefective = Enumerable.Range(0, n).Any(k => solutions[k][order[k]].Magnitude < smallestSine);
 
         return new Eigen(values, vectors, isNearlyDefective);
+    }
+
+    /// <summary>
+    /// Orders the axes so that a has blocks on its diagonal and only 0 below them, with blocks as small as they can be.
+    /// Returns the axis for each place, and a number for its block.
+    /// </summary>
+    private static (int[] Axes, int[] Block) FindBlocks(Matrix<double> a)
+    {
+        // say that axis i needs axis j if entry (i, j) is not 0. In [1, 2, 0; 3, 4, 0; 5, 6, 7] the first two need each
+        // other, so they are a block. The third needs both, and they do not need it
+        // listed first, it leaves only 0 below the blocks: [7, 5, 6; 0, 1, 2; 0, 3, 4]
+        var axes = Enumerable.Range(0, a.Rows).ToArray();
+        var needs = axes.Select(i => new BitArray(axes.Select(j => i == j || a[i, j] != 0).ToArray())).ToArray();
+
+        // an axis also needs all that the axes it needs do. This is Warshall's algorithm
+        foreach (var k in axes)
+        {
+            foreach (var i in axes)
+            {
+                if (needs[i][k]) needs[i].Or(needs[k]);
+            }
+        }
+
+        // so the axes of a block all need the same ones, and a block needs more than any other block that it needs
+        var first = axes.Select(i => axes.First(j => needs[i][j] && needs[j][i])).ToArray();
+        var order = axes.OrderByDescending(i => axes.Count(j => needs[i][j])).ThenBy(i => first[i]).ToArray();
+
+        return (order, order.Select(i => first[i]).ToArray());
     }
 
     /// <summary>
