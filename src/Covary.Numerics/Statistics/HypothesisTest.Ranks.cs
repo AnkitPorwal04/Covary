@@ -78,6 +78,10 @@ public static partial class HypothesisTest
     /// To ask only whether first is larger as often as second, use <see cref="Sign"/>. The p-value is exact up to 500
     /// pairs, or up to 1,000 if you ask for that. Otherwise it comes from a normal curve, which makes small ones too
     /// large: for 500 pairs, by about 3% at 0.001.
+    /// <para>
+    /// Subtract a common start from large whole numbers first, such as microseconds since 1970, because values within
+    /// 1e-15 of their size count as equal.
+    /// </para>
     /// </remarks>
     /// <exception cref="CalculationException">No pair differs.</exception>
     public static NonparametricTestResult WilcoxonSignedRank(
@@ -114,6 +118,7 @@ public static partial class HypothesisTest
     /// <remarks>
     /// For a one-sided p-value, if you predicted more positive differences, use
     /// NullDistribution.ProbabilityAbove((int)Statistic - 1). The 1 keeps the count itself in.
+    /// As in <see cref="WilcoxonSignedRank"/>, values within 1e-15 of their size count as equal.
     /// </remarks>
     /// <exception cref="CalculationException">No pair differs.</exception>
     public static HypothesisTestResult<Binomial> Sign(ReadOnlySpan<double> first, ReadOnlySpan<double> second)
