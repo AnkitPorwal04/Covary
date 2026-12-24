@@ -73,7 +73,7 @@ The times are for one machine, and say nothing about which library is more accur
 
 - `Qr` in Covary scales and reorders the columns first, so its Q and R are not those of the others. Only the solution is compared.
 - `Lu.Solve` in Covary solves again for what the first answer missed, and estimates the error that is left. The others solve once. `Cholesky` and `Qr` in Covary also estimate how much rounding can grow, which is part of their time.
-- `LinearRegression` in Covary also checks that the inputs are independent, with a second QR, and works out R^2. The others give the coefficients and the residuals. Math.NET also has a faster method, the normal equations, which loses more digits. Tuna has no regression, so ours is written around its QR.
+- `LinearRegression` in Covary also checks that the inputs are independent, with a second QR, and works out R^2. The others give the coefficients and the residuals. Math.NET also has a faster method, the normal equations, which loses more digits. Tuna has no regression, so the one timed here is written around its QR.
 - Covary checks its input for NaN and infinity. That is part of its time.
 - Covary and Math.NET draw normal samples from a `System.Random`. Tuna has its own interface for generators, so it uses its PCG64.
 - Every call makes a new result. Math.NET transforms in place, so its time includes a copy, and Tuna can reuse memory and Fourier plans. The rivals' regression times include adding the column of ones.
