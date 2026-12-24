@@ -160,7 +160,7 @@ public sealed partial class Plot
         var middles = new double[binCount];
         for (var i = 0; i < binCount; i++) middles[i] = range.Min + (i + 0.5) * width;
 
-        var heights = BarLayout.CountInBins(values, range.Min, width, binCount);
+        var heights = BarLayout.CountInBins(values, range, binCount);
         if (density)
         {
             // a bar should have the area count / n, its share of the n values, because all the shares add up to 1

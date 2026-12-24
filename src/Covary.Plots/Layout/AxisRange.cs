@@ -27,6 +27,20 @@ internal readonly record struct AxisRange(double Min, double Max)
         }
     }
 
+    /// <summary>How close to an edge a value here counts as on it, where the edges are a step apart.</summary>
+    public double Tolerance(double step)
+    {
+        // rounding can leave a value on an edge just below it: (0.3 - 0.1) / 0.1 gives 1.9999999999999998
+        // a billionth of a step covers that, and the error that adding 0.1 a thousand times builds up
+        // but a date is about 739,000 days, where doubles are 1e-10 apart, over a billionth of a minute
+        return Math.Max(1e-9 * step, Rounding);
+    }
+
+    /// <summary>
+    /// How far a few roundings can move a value of this size. Doubles are 1.1e-16 to 2.2e-16 of their size apart.
+    /// </summary>
+    public double Rounding => 5e-16 * Size;
+
     /// <summary>False for NaN too, because every comparison with NaN is false.</summary>
     public static bool CanHold(double value) => Math.Abs(value) <= LargestValue;
 
