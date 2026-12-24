@@ -98,8 +98,8 @@ public static class Derivative
             if (i + 1 == FewestSteps && !isClear) largestHidden = steepest[i] + slopeError;
 
             // 1 + 1e-8 * x changes by 1e-9 for a step of 1/8, which leaves 7 of its 16 digits for the slope. A shorter
-            // step leaves fewer, so keep the first slope where the estimates agree as well as rounding lets them. In the
-            // last half of the steps, below a thousandth of the first, that is more often ripples of f than its slope
+            // step leaves fewer, so keep the first slope where the estimates agree as well as rounding lets them. In
+            // the last half of the steps, below a thousandth of the first, that is more often ripples than a slope
             if (i < MostSteps / 2 && isClear && HaveConverged(previousLeft, left, previousRight, right, slopeError))
                 slopeBesideRounding ??= slope;
 
@@ -122,8 +122,8 @@ public static class Derivative
 
         if (largestHidden is { } hidden)
             throw new CalculationException(
-                $"The estimates of f'({x}) do not converge: the rounding of f({x}) = {valueAtX} could hide a slope as " +
-                $"large as {hidden:G2}. Take a large constant out of f, or use a longer largestStep");
+                $"The estimates of f'({x}) do not converge: the rounding of f({x}) = {valueAtX} could hide a slope " +
+                $"as large as {hidden:G2}. Take a large constant out of f, or use a longer largestStep");
 
         throw new CalculationException(
             $"The estimates of f'({x}) do not converge: {left[^1]:G6} from the left and {right[^1]:G6} from the " +
