@@ -111,6 +111,44 @@ public class MetropolisTests
         Assert.Equal(0.0493, both, 0.01);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Sample_WhenEachUnknownStepsOnFromTheLast_MatchesTheMomentsOfTheWalk(int unknowns)
+    {
+        // each is 1 above the one before, give or take 1. So p[i] has a mean and a variance of i + 1
+        static double LogDensity(Vector<double> p) =>
+            -Enumerable.Range(0, p.Length).Sum(i => Math.Pow(p[i] - (i == 0 ? 0 : p[i - 1]) - 1, 2)) / 2;
+
+        var draws = Metropolis.Sample(
+            LogDensity, new double[unknowns], [.. Enumerable.Repeat(1.0, unknowns)], new Random(1), 10_000);
+
+        // over 30 seeds the means were at most 0.11 deviations off, and the deviations 5%
+        for (var i = 0; i < unknowns; i++)
+        {
+            var (values, deviation) = (draws.Values(p => p[i]), Math.Sqrt(i + 1));
+            Assert.Equal(i + 1, values.Average(), 0.12 * deviation);
+            Assert.Equal(deviation, values.SampleStandardDeviation(), 0.07 * deviation);
+        }
+    }
+
+    [Fact]
+    public void Sample_WhenSevenUnknownsAreIndependent_HasNoBiasInTheFirst()
+    {
+        // seven standard normals. With steps from new Random(seed), the mean of the first is about -0.04
+        var draws = Metropolis.Sample(
+            p => -p.Dot(p) / 2, new double[7], [1, 1, 1, 1, 1, 1, 1], new Random(1), 80_000);
+
+        // over 40 seeds this has a deviation of 0.009. Allow 2. draws.Mean would take most of the time of this test
+        Assert.Equal(0, draws.Values(p => p[0]).Average(), 0.02);
+    }
+
     [Fact]
     public void Sample_WhenEightSchoolsShareTwoUnknowns_MatchesAnIntegral()
     {
@@ -192,6 +230,32 @@ public class MetropolisTests
 
         Assert.Equal(Draw(1), Draw(1));
         Assert.NotEqual(Draw(1), Draw(2));
+    }
+
+    [Fact]
+    public void Sample_WhenTheCallerBringsAnotherGenerator_DependsOnItAlone()
+    {
+        double[] Draw(Random random) =>
+            Metropolis.Sample(p => -p[0] * p[0], [0], [1], random, 100).Values(p => p[0]);
+
+        Assert.Equal(Draw(new PhiloxRandom(1)), Draw(new PhiloxRandom(1)));
+        Assert.NotEqual(Draw(new PhiloxRandom(1)), Draw(new PhiloxRandom(1, stream: 1)));
+
+        // a second call goes on where the first stopped
+        var shared = new Random(1);
+        Assert.NotEqual(Draw(shared), Draw(shared));
+    }
+
+    [Fact]
+    public void Sample_WhenThereAreFourChains_NoneFollowsAnother()
+    {
+        var draws = Metropolis.Sample(p => -p[0] * p[0] / 2, [0], [1], new Random(1), 2_000);
+
+        // a chain is worth some 400 independent draws, so chance gives a correlation of about 1 / root(400) = 0.05
+        var chains = draws.Values(p => p[0]).Chunk(2_000).ToArray();
+        for (var c = 1; c < chains.Length; c++)
+            for (var other = 0; other < c; other++)
+                Assert.InRange(chains[c].Correlation(chains[other]), -0.25, 0.25);
     }
 
     [Fact]

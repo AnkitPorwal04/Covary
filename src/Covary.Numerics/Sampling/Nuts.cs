@@ -97,7 +97,8 @@ public static class Nuts
 
         for (var c = 0; c < chains.Length; c++)
         {
-            var chainRandom = new Random(random.Next());
+            // not new Random(seed), whose numbers depend on each other, as Metropolis explains
+            var chainRandom = new PhiloxRandom(random.NextInt64());
             var (y, density, path) = WarmedUp(logDensity, start, chainRandom, drawsPerChain, acceptanceGoal);
 
             chains[c] = new Matrix<double>(drawsPerChain, y.Length);
