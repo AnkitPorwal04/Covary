@@ -143,10 +143,12 @@ public class HypothesisTestShapeTests
         Assert.Equal(0.5, result.PValue, precision: 12);
     }
 
-    [Fact]
-    public void KolmogorovSmirnov_WhenLargeGroupsAreEqual_ReturnsOne()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5_000)]
+    public void KolmogorovSmirnov_WhenGroupsAreEqual_ReturnsOne(int count)
     {
-        var values = PowersOfEvenlySpaced(5_000, 1);
+        var values = PowersOfEvenlySpaced(count, 1);
 
         Assert.Equal(
             new NonparametricTestResult(0, 1, PValueMethod.Asymptotic),

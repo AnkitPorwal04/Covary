@@ -48,7 +48,7 @@ public static partial class HypothesisTest
 
         var chosen = ExactOrAsymptotic(
             method,
-            isQuick: values.Length <= KolmogorovDistribution.LargestExactCount,
+            isQuick: values.Length <= KolmogorovDistribution.QuickCount,
             canCount: values.Length <= LargestExactValues,
             $"An exact p-value for {values.Length} values would take too long");
 
@@ -71,8 +71,8 @@ public static partial class HypothesisTest
     /// <remarks>
     /// The p-value is exact, with ties too, if the sizes of the groups multiply to at most 100 million, or to 1 billion
     /// if you ask for that. Otherwise it is asymptotic, which is close if there are few ties, and too large if there
-    /// are many: 0.0059 instead of 0.0010 for two groups of 10,000 answers from 1 to 5. If you ask for it with small
-    /// groups, it is too small, and 0 if they do not overlap.
+    /// are many: 0.0059 instead of 0.0010 for two groups of 10,000 answers from 1 to 5. For small groups
+    /// it can be far off either way, and is 0 if they do not overlap.
     /// </remarks>
     public static NonparametricTestResult KolmogorovSmirnov(
         ReadOnlySpan<double> first, ReadOnlySpan<double> second, PValueMethod? method = null)
@@ -113,7 +113,7 @@ public static partial class HypothesisTest
 
         // two large groups are as far apart as one of n * m / (n + m) values is from its distribution
         // if the second is far larger than the first, it is as good as the distribution, and this is n
-        var count = (int)Math.Round((double)n * m / (n + m));
+        var count = Math.Max(1, (int)Math.Round((double)n * m / (n + m)));
 
         return new NonparametricTestResult(
             distance, new KolmogorovDistribution(count).ProbabilityAbove(distance), chosen);

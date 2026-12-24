@@ -7,12 +7,12 @@ namespace Covary.Numerics.Statistics;
 /// <param name="n">The number of values.</param>
 internal sealed class KolmogorovDistribution(int n)
 {
-    // up to this many values the probabilities are exact. The time grows with about the square of the count
-    public const int LargestExactCount = 1_000;
+    // up to this many values the probabilities are exact without being asked. The time grows with about the square of n
+    public const int QuickCount = 1_000;
 
     /// <summary>The probability of a distance of at least this much.</summary>
     public double ProbabilityAbove(double distance) =>
-        n <= LargestExactCount ? ExactProbabilityAbove(distance) : AsymptoticProbabilityAbove(distance);
+        n <= QuickCount ? ExactProbabilityAbove(distance) : AsymptoticProbabilityAbove(distance);
 
     public double AsymptoticProbabilityAbove(double distance)
     {

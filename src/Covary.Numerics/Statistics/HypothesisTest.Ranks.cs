@@ -14,7 +14,7 @@ public static partial class HypothesisTest
 
     // and if asked, up to these. For more pairs the memory grows fast too, and a double ends at 2^1024 choices of signs
     private const int LargestExactPairs = 50_000;
-    private const int LargestExactDifferences = 1_000;
+    private const int LargestExactDifferences = 1_023;
 
     /// <summary>
     /// The Mann-Whitney U test, or Wilcoxon's rank-sum test: whether the values of one population tend to be larger
@@ -76,7 +76,7 @@ public static partial class HypothesisTest
     /// </returns>
     /// <remarks>
     /// To ask only whether first is larger as often as second, use <see cref="Sign"/>. The p-value is exact up to 500
-    /// pairs, or up to 1,000 if you ask for that. Otherwise it comes from a normal curve, which makes small ones too
+    /// pairs, or up to 1,023 if you ask for that. Otherwise it comes from a normal curve, which makes small ones too
     /// large: for 500 pairs, by about 3% at 0.001.
     /// <para>
     /// Subtract a common start from large whole numbers first, such as microseconds since 1970, because values within
@@ -208,7 +208,7 @@ public static partial class HypothesisTest
     private static double ShareOfSigns(double[] ranks, double distance)
     {
         // count in halves again. A rank is left out or added, so ways[s] grows by ways[s - rank]
-        // 500 ranks have 2^500 = 3e150 choices, which a double can hold
+        // 1,023 ranks have 2^1023 = 9e307 choices, which a double can still hold
         var total = ranks.Sum();
         var ways = new double[(int)(2 * total) + 1];
         ways[0] = 1;

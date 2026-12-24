@@ -9,6 +9,7 @@ namespace Covary.Numerics.Statistics;
 /// The p-value is not the probability that the null hypothesis is true. A large one does not show that nothing differs,
 /// because the samples may be too small to tell. A small one does not show that the difference is large. Of 20 tests of
 /// true null hypotheses, one has a p-value of 0.05 or less on average, so see <see cref="MultipleTesting"/>.
+/// A p-value of 0 is usually one that is too small for a double, and not proof.
 /// </remarks>
 public record HypothesisTestResult(double Statistic, double PValue);
 
@@ -46,6 +47,6 @@ public enum PValueMethod
     /// </summary>
     Asymptotic,
 
-    /// <summary>From random shuffles, so it is never less than 1 / (shuffles + 1).</summary>
+    /// <summary>From random shuffles, so it is never less than 1 / (shuffles + 1). Only Kendall has it.</summary>
     Permutation,
 }

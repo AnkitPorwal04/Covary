@@ -267,10 +267,10 @@ public class HypothesisTestRankTests
         Assert.Equal(0.0437723237630412, normal.PValue, precision: 12);
         Assert.Equal(PValueMethod.Asymptotic, normal.Method);
 
-        // 1,000 differences that are all positive are 1 of 2^1000 choices of signs, and all negative another
-        double[] differences = [.. Enumerable.Range(1, 1_000)];
-        var expected = Math.Pow(2, -999);
-        var exact = HypothesisTest.WilcoxonSignedRank(differences, new double[1_000], PValueMethod.Exact);
+        // 1,023 differences that are all positive are 1 of 2^1023 choices of signs, and all negative another
+        double[] differences = [.. Enumerable.Range(1, 1_023)];
+        var expected = Math.Pow(2, -1022);
+        var exact = HypothesisTest.WilcoxonSignedRank(differences, new double[1_023], PValueMethod.Exact);
         Assert.Equal(expected, exact.PValue, 1e-12 * expected);
         Assert.Equal(PValueMethod.Exact, exact.Method);
     }
@@ -278,7 +278,7 @@ public class HypothesisTestRankTests
     [Fact]
     public void RankTests_WhenTheMethodCannotBeDone_Throw()
     {
-        double[] many = [.. Enumerable.Range(0, 1_001)];
+        double[] many = [.. Enumerable.Range(0, 1_024)];
 
         var error = Assert.Throws<ArgumentException>(
             "method", () => HypothesisTest.MannWhitney(many[..230], many[..240], PValueMethod.Exact));
@@ -289,7 +289,7 @@ public class HypothesisTestRankTests
         error = Assert.Throws<ArgumentException>(
             "method",
             () => HypothesisTest.WilcoxonSignedRank(shifted, [.. many, 1], PValueMethod.Exact));
-        Assert.Contains("1001 differences", error.Message);
+        Assert.Contains("1024 differences", error.Message);
 
         Assert.Throws<ArgumentException>(
             "method", () => HypothesisTest.MannWhitney([1, 2], [3], PValueMethod.Permutation));

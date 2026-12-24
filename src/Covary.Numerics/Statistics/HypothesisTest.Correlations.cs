@@ -17,8 +17,8 @@ public static partial class HypothesisTest
     /// <param name="y">As many as x, in the same order.</param>
     /// <param name="random">Shuffles y for the permutation method, and is not used otherwise.</param>
     /// <param name="shuffles">
-    /// How often. The time grows with this times the points. 100,000 points with ties take minutes, so take fewer, such
-    /// as 999.
+    /// How often, for the permutation method. The time grows with this times the points. 100,000 points with ties take
+    /// minutes, so take fewer, such as 999.
     /// </param>
     /// <param name="method">
     /// If you pass nothing, Permutation with ties, and without them Exact up to 500 points and then Asymptotic.
@@ -117,10 +117,11 @@ public static partial class HypothesisTest
         // where it is ahead of 0, 1, ..., k - 1 smaller ones. All are equally likely, so
         // P(d inversions of k values) = (P(d) + P(d - 1) + ... + P(d - k + 1) of k - 1 values) / k
         var probabilities = new double[mostInversions + 1];
+        var before = new double[mostInversions + 1];
         probabilities[0] = 1;
         for (var k = 2; k <= n; k++)
         {
-            var before = (double[])probabilities.Clone();
+            (before, probabilities) = (probabilities, before);
             var window = 0.0;
             for (var d = 0; d <= mostInversions; d++)
             {
