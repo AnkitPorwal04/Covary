@@ -56,9 +56,10 @@ internal sealed class Limits
         for (var i = 0; i < initial.Length; i++)
         {
             // for x = lower + e^y at 1e16 above the limit, y is 37. Doubles there are 7e-15 apart, and so x moves in
-            // steps of 7e-15 * 1e16 = 70. Ask for at least 10 such steps in one spread
+            // steps of 7e-15 * 1e16 = 70. Ask for about 70 such steps in one spread, as Nuts needs some to compare a
+            // gradient with the values
             var distance = Math.Min(initial[i] - _lower[i], _upper[i] - initial[i]);
-            if (double.IsFinite(distance) && initialSpread[i] < 1e-13 * distance)
+            if (double.IsFinite(distance) && initialSpread[i] < 5e-13 * distance)
                 throw new ArgumentException(
                     $"initialSpread[{i}] is {initialSpread[i]}, but the nearest limit is {distance:G3} away from " +
                     $"initial[{i}], where rounding hides such small steps. Give closer limits, or infinity for none",

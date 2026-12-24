@@ -39,15 +39,15 @@ public class LimitsTests
     }
 
     [Theory]
-    [InlineData(-9e12, 9e12, 1, true)]
-    [InlineData(-1.1e13, 1.1e13, 1, false)]
-    [InlineData(-9e9, double.PositiveInfinity, 1e-3, true)]
-    [InlineData(-1.1e10, double.PositiveInfinity, 1e-3, false)]
-    [InlineData(double.NegativeInfinity, 1.1e10, 1e-3, false)]
+    [InlineData(-1.9e12, 1.9e12, 1, true)]
+    [InlineData(-2.1e12, 2.1e12, 1, false)]
+    [InlineData(-1.9e9, double.PositiveInfinity, 1e-3, true)]
+    [InlineData(-2.1e9, double.PositiveInfinity, 1e-3, false)]
+    [InlineData(double.NegativeInfinity, 2.1e9, 1e-3, false)]
     [InlineData(-1e300, 5, 1, true)] // the nearer limit counts
     [InlineData(-5, 1e300, 1, true)]
     [InlineData(double.NegativeInfinity, double.PositiveInfinity, 1e-300, true)]
-    public void CheckDistance_WhenASpreadIsBelow1E13OfTheDistance_Throws(
+    public void CheckDistance_WhenASpreadIsBelow5E13OfTheDistance_Throws(
         double lower, double upper, double spread, bool isFine)
     {
         // the first unknown is fine in every case, so an error must name the second
