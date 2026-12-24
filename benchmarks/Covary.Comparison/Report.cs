@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using BenchmarkDotNet.Parameters;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
 
@@ -9,19 +10,25 @@ namespace Covary.Comparison;
 /// <summary>Writes the mean times as one table in Markdown, with a row for each piece of work.</summary>
 internal static class Report
 {
-    /// <summary>What is worked out and how large it is, without the library: "Cholesky, 512".</summary>
+    /// <summary>What is worked out and how large it is, without the library: "Cholesky, 512 rows".</summary>
     public static string RowName(BenchmarkCase benchmark)
     {
         var work = benchmark.Descriptor.WorkloadMethodDisplayInfo.Trim('\'');
-        var size = benchmark.Parameters[nameof(MatrixComparison.Size)];
+        var size = Size(benchmark);
 
-        return string.Create(CultureInfo.InvariantCulture, $"{work}, {size:N0}");
+        return string.Create(CultureInfo.InvariantCulture, $"{work}, {size.Value:N0} {size.Name.ToLowerInvariant()}");
     }
+
+    /// <summary>The parameter beside the library. Its name is what it counts, such as Rows.</summary>
+    public static ParameterInstance Size(BenchmarkCase benchmark) =>
+        benchmark.Parameters.Items.Single(parameter => parameter.Name != nameof(Comparison.Library));
+
+    public static string LibraryName(BenchmarkCase benchmark) => $"{benchmark.Parameters[nameof(Comparison.Library)]}";
 
     public static string Write(IReadOnlyList<Summary> summaries)
     {
         var reports = summaries.SelectMany(summary => summary.Reports).ToList();
-        var libraries = reports.Select(LibraryName).Distinct().ToList();
+        var libraries = reports.Select(report => LibraryName(report.BenchmarkCase)).Distinct().ToList();
 
         var text = new StringBuilder();
         text.AppendLine("# Covary beside Math.NET and Tuna").AppendLine();
@@ -45,7 +52,8 @@ internal static class Report
         text.AppendLine($"| --- |{string.Concat(libraries.Select(_ => " ---: |"))}");
         foreach (var row in reports.GroupBy(report => RowName(report.BenchmarkCase)))
         {
-            var means = row.ToDictionary(LibraryName, report => report.ResultStatistics?.Mean);
+            var means = row.ToDictionary(
+                report => LibraryName(report.BenchmarkCase), report => report.ResultStatistics?.Mean);
             var shortest = means.Values.Min();
             var cells = libraries.Select(library => Cell(means.GetValueOrDefault(library), shortest));
             text.AppendLine($"| {row.Key} | {string.Join(" | ", cells)} |");
@@ -53,9 +61,6 @@ internal static class Report
 
         return text.ToString();
     }
-
-    private static string LibraryName(BenchmarkReport report) =>
-        $"{report.BenchmarkCase.Parameters[nameof(Comparison.Library)]}";
 
     /// <summary>A mean in the unit that suits it, or "failed" if the benchmark gave none.</summary>
     private static string Cell(double? nanoseconds, double? shortest)
