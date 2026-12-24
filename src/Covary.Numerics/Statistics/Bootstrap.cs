@@ -14,7 +14,9 @@ public static class Bootstrap
     /// <param name="statistic">Such as x => x.Median(). It must not keep the array, which is used again.</param>
     /// <param name="confidence">How often such intervals contain the true value, such as 0.95.</param>
     /// <param name="random">The same seed gives the same interval.</param>
-    /// <param name="resamples">How many samples to draw. A confidence closer to 1 needs more.</param>
+    /// <param name="resamples">
+    /// How many samples to draw: at least 2 / (1 - confidence), and many more for ends that hardly depend on the seed.
+    /// </param>
     /// <remarks>
     /// The confidence is approximate, and a small sample gives intervals that are too narrow: with 10 normal values,
     /// 95% intervals contain the true standard deviation only 81% of the time. More resamples do not help. It fails for
@@ -40,7 +42,13 @@ public static class Bootstrap
         if (sample.Length < 2) throw new ArgumentException("At least two values are required", nameof(sample));
         ArgumentNullException.ThrowIfNull(statistic);
         CheckInsideZeroToOne(confidence, nameof(confidence));
-        ArgumentOutOfRangeException.ThrowIfLessThan(resamples, 1);
+
+        // 95% leaves out 2.5% beyond each end, which is one resample in 40. With fewer, the ends would only be the
+        // smallest and the largest. The 1e-9 is for rounding, as 2 / (1 - 0.9999) is a little over 20,000
+        var needed = Math.Ceiling(2 / (1 - confidence) * (1 - 1e-9));
+        if (resamples < needed)
+            throw new ArgumentOutOfRangeException(
+                nameof(resamples), resamples, $"A confidence of {confidence} needs at least {needed} resamples");
 
         var ofSample = statistic(sample.ToArray());
         if (!double.IsFinite(ofSample))

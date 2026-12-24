@@ -366,13 +366,22 @@ public class BootstrapTests
             "confidence", () => Bootstrap.ConfidenceIntervalFor(sample, x => x.Mean(), confidence, new Random(1)));
     }
 
-    [Fact]
-    public void ConfidenceIntervalFor_WhenThereAreNoResamples_Throws()
+    [Theory]
+    [InlineData(0.5, 4)] // leaves out a quarter on each side, which is one resample in 4
+    [InlineData(0.95, 40)]
+    [InlineData(0.99, 200)]
+    [InlineData(0.9999, 20_000)]
+    public void ConfidenceIntervalFor_WhenNoResampleIsExpectedBeyondAnEnd_ThrowsWithHowManyAreNeeded(
+        double confidence, int needed)
     {
-        double[] sample = [1, 2];
+        double[] sample = [1, 2, 9];
+        ConfidenceInterval With(int resamples) =>
+            Bootstrap.ConfidenceIntervalFor(sample, x => x.Mean(), confidence, new Random(1), resamples);
 
-        Assert.Throws<ArgumentOutOfRangeException>(
-            "resamples",
-            () => Bootstrap.ConfidenceIntervalFor(sample, x => x.Mean(), 0.95, new Random(1), resamples: 0));
+        var error = Assert.Throws<ArgumentOutOfRangeException>("resamples", () => With(needed - 1));
+
+        Assert.Contains($"needs at least {needed} resamples", error.Message);
+        Assert.Equal(confidence, With(needed).Confidence);
+        Assert.Throws<ArgumentOutOfRangeException>("resamples", () => With(0));
     }
 }
