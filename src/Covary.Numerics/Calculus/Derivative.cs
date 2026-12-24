@@ -30,7 +30,7 @@ public static class Derivative
     /// <remarks>
     /// Detail finer than about an eighth of largestStep can be missed. A slope close to 0 keeps fewer digits: 7 if
     /// it is 1e-8 * |f(x)| / largestStep, and below 2e-10 of the same it is lost in the rounding of f, which throws. It
-    /// is given as 0 if f changes by less than about 2e-15 of its value, or is flatter at x than a parabola.
+    /// is given as 0 only if f moves by at most two gaps between doubles, or is flatter at x than a parabola.
     /// <para>
     /// Calculate f in double, and without large numbers that cancel: rounding can hide the slope of a float, or of
     /// 1e9 + sin(x) - 1e9. This usually throws, but the estimates can agree by accident, and then the slope is wrong
@@ -86,9 +86,10 @@ public static class Derivative
             right = Extrapolate(previousRight, changeRight / step);
             if (i + 1 < FewestSteps) continue;
 
-            // if f only moved by its own rounding error, it is flat. sin(x)^2 + cos(x)^2 is always 1, but some values
-            // come out as 0.9999999999999999. The slopes between those are only noise, and never converge
-            if (largestChange <= 10 * roundingError) return 0;
+            // sin(x)^2 + cos(x)^2 is always 1, but some values come out as 0.9999999999999999, the double next to 1.
+            // The slopes between those are only noise, so f is flat if it never moved by more than two such gaps
+            var largestValue = Math.Abs(valueAtX) + largestChange;
+            if (largestChange <= 2 * (Math.BitIncrement(largestValue) - largestValue)) return 0;
 
             // extrapolation makes the rounding error of a slope up to 8 times larger
             var slope = (left[^1] + right[^1]) / 2;

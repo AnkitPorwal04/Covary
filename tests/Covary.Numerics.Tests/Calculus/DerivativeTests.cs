@@ -1,3 +1,4 @@
+using System.Globalization;
 using Covary.Numerics.Calculus;
 
 namespace Covary.Numerics.Tests.Calculus;
@@ -63,9 +64,53 @@ public class DerivativeTests
 
         // always 1, apart from rounding
         Assert.Equal(0, Derivative.At(x => Math.Pow(Math.Sin(x), 2) + Math.Pow(Math.Cos(x), 2), 2, largestStep: 1));
+    }
 
-        // always 1 too, but more steps round more: at 1.3 the values are up to 6 epsilons apart
-        Assert.Equal(0, Derivative.At(x => (x + 1) * (x + 1) - x * x - 2 * x, 1.3, largestStep: 1));
+    [Fact]
+    public void At_WhenAConstantRoundsByAGapOrTwo_ReturnsZero()
+    {
+        // each of these is constant on paper, and off by at most two gaps between doubles
+        for (var x = 0.5; x < 6; x += 0.01)
+        {
+            Assert.Equal(0, Derivative.At(u => Math.Pow(Math.Sin(u), 2) + Math.Pow(Math.Cos(u), 2), x, largestStep: 1));
+            Assert.Equal(0, Derivative.At(u => Math.Exp(u) * Math.Exp(-u), x, largestStep: 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void At_WhenFMovesByOneOrTwoGapsBetweenDoubles_ReturnsZero(int gaps)
+    {
+        Assert.Equal(0, Derivative.At(x => LineOfGaps(gaps, x), 0, largestStep: 1));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(10)]
+    [InlineData(1000)]
+    public void At_WhenFMovesByMoreGapsBetweenDoubles_SaysHowLargeAHiddenSlopeCanBe(int gaps)
+    {
+        var error = Assert.Throws<CalculationException>(
+            () => Derivative.At(x => LineOfGaps(gaps, x), 0, largestStep: 1));
+        var hidden = double.Parse(
+            error.Message.Split("as large as ")[1].Split(". Take")[0], CultureInfo.InvariantCulture);
+
+        // the message keeps 2 digits. Rounding can add 80 epsilons of f, which are 120 gaps here
+        Assert.InRange(hidden * 4096, 0.95 * gaps, 1.05 * (gaps + 121));
+    }
+
+    /// <summary>1.5 * 2^40 + slope * x, where largestStep = 1 moves f by a whole number of gaps, 2^-12 each.</summary>
+    private static double LineOfGaps(int gaps, double x) => 1.5 * Math.Pow(2, 40) + gaps * x / 4096;
+
+    [Fact]
+    public void At_WhenRoundingHidesTheSlope_DoesNotGiveZero()
+    {
+        AssertDoesNotConverge(x => 1.7e12 + 0.001 * x, 0);
+        AssertDoesNotConverge(x => 1e9 + 1e-6 * Math.Sin(x), 0);
+
+        // always 1, but rounding moves it by 6 epsilons at 1.3, as a slope of 1e-15 would
+        AssertDoesNotConverge(x => (x + 1) * (x + 1) - x * x - 2 * x, 1.3);
     }
 
     [Theory]
