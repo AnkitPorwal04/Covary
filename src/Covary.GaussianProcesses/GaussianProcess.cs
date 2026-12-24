@@ -19,16 +19,16 @@ public sealed class GaussianProcess(
     public Kernel Kernel { get; } = kernel ?? throw new ArgumentNullException(nameof(kernel));
 
     /// <summary>
-    /// In the units of y squared. Every observation has this much noise, independent of the others. 0 means that the
-    /// observations are exact, or that their standard errors are all the noise.
+    /// In the units of y squared. Every observation has this much noise, independent of the others, or what rounding
+    /// makes if that is more. 0 means that the observations are exact, or that their standard errors are all the noise.
     /// </summary>
     /// <remarks>
     /// This is what others call a white noise kernel. For scatter that observations at the same x share, as when each x
     /// is a batch measured several times, add an Rbf with a length scale far below the gaps between the x.
     /// It is added once for each y, so for averages it is scatter that averaging does not remove.
     /// <para>
-    /// Rounding makes noise of its own, so Fit uses a little even at 0: for 100 observations, 2e-12 of the prior
-    /// variance. The deviation at an exact observation is then tiny, but not 0.
+    /// For 100 observations, rounding makes noise of 2e-12 of the prior variance. So the deviation at an exact
+    /// observation is tiny, but not 0. NoiseVariances of the Posterior has the noise that Fit used.
     /// </para>
     /// </remarks>
     public double NoiseVariance { get; } = double.IsFinite(noiseVariance) && noiseVariance >= 0
