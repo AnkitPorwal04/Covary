@@ -186,6 +186,8 @@ public sealed class NonlinearRegression
     /// </exception>
     public ConfidenceInterval ConfidenceIntervalForParameter(int parameter, double confidence)
     {
+        CheckInsideZeroToOne(confidence, nameof(confidence));
+
         var standardError = StandardErrorOfParameter(parameter);
         CheckNoise();
 
@@ -203,6 +205,8 @@ public sealed class NonlinearRegression
     /// <inheritdoc cref="ConfidenceIntervalForParameter" path="/exception" />
     public ConfidenceInterval ConfidenceIntervalAt(double x, double confidence)
     {
+        CheckInsideZeroToOne(confidence, nameof(confidence));
+
         var standardError = StandardErrorAt(x);
         CheckNoise();
 

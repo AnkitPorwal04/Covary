@@ -188,45 +188,31 @@ public class BootstrapTests
         }
     }
 
+    [Fact]
+    public void ConfidenceIntervalFor_WhenEveryResampleGivesTheSame_Throws()
+    {
+        // no wait is over 30 minutes yet, which does not show that none ever will be
+        double[] waits = [4, 11, 2, 25, 7, 18, 3, 9];
+
+        var error = Assert.Throws<CalculationException>(() => Bootstrap.ConfidenceIntervalFor(
+            waits, x => (double)x.Count(wait => wait > 30) / x.Length, 0.95, new Random(1)));
+
+        Assert.Contains("Every resample gives 0, as the sample does", error.Message);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(-1)]
-    public void ConfidenceIntervalFor_WhenEstimatesDifferOnlyByRounding_CountsThemAsEqual(int sign)
+    public void ConfidenceIntervalFor_WhenResamplesDifferOnlyByRounding_Throws(int sign)
     {
         // every ratio is 0.8, but the sample gives 0.8000000000000003, and each of these resamples a little less
         (double Price, double Weight)[] sample = [(0.8, 1), (0.72, 0.9), (3.04, 3.8), (2.56, 3.2)];
 
-        var interval = Bootstrap.ConfidenceIntervalFor(
+        var error = Assert.Throws<CalculationException>(() => Bootstrap.ConfidenceIntervalFor(
             sample, x => sign * x.Sum(item => item.Price) / x.Sum(item => item.Weight), 0.95, new Random(1),
-            resamples: 200);
+            resamples: 200));
 
-        Assert.Equal(sign * 0.8, interval.Lower, tolerance: 1e-14);
-        Assert.Equal(sign * 0.8, interval.Upper, tolerance: 1e-14);
-    }
-
-    [Fact]
-    public void ConfidenceIntervalFor_WhenTheSampleDoesNotVary_Throws()
-    {
-        (double Price, double Weight)[] items = [(2, 1), (2, 1), (2, 1)];
-
-        var error = Assert.Throws<CalculationException>(
-            () => Bootstrap.ConfidenceIntervalFor([0.1, 0.1, 0.1], x => x.Mean(), 0.95, new Random(1)));
-        Assert.Throws<CalculationException>(() => Bootstrap.ConfidenceIntervalFor(
-            items, x => x.Sum(item => item.Price) / x.Sum(item => item.Weight), 0.95, new Random(1)));
-
-        Assert.Contains("sample does not vary", error.Message);
-    }
-
-    [Fact]
-    public void ConfidenceIntervalFor_WhenOnlyTheMedianDoesNotVary_IsThatMedian()
-    {
-        // a resample has another median only if at least 10 of its 20 ratings are the 4. Each is with probability
-        // 0.05, so that is about 184,756 * 0.05^10 = 2e-8
-        double[] ratings = [4, .. Enumerable.Repeat(5.0, 19)];
-
-        var interval = Bootstrap.ConfidenceIntervalFor(ratings, x => x.Median(), 0.95, new Random(1));
-
-        Assert.Equal(new ConfidenceInterval(5, 5, 0.95), interval);
+        Assert.Contains("as the sample does", error.Message);
     }
 
     [Fact]
@@ -271,14 +257,16 @@ public class BootstrapTests
     [Fact]
     public void ConfidenceIntervalFor_WhenObservationsHaveTwoParts_KeepsThemTogether()
     {
-        // every price is twice the weight, so the ratio of the totals is 2 in any resample
-        // drawing the prices and the weights separately would pair them up wrongly
+        // every price is twice the weight. Drawing the two separately would pair them up wrongly
         (double Price, double Weight)[] sample = [(2, 1), (6, 3), (16, 8)];
 
-        var interval = Bootstrap.ConfidenceIntervalFor(
-            sample, x => x.Sum(item => item.Price) / x.Sum(item => item.Weight), 0.95, new Random(1));
+        Bootstrap.ConfidenceIntervalFor(sample, MeanPrice, 0.95, new Random(1));
 
-        Assert.Equal(new ConfidenceInterval(2, 2, 0.95), interval);
+        static double MeanPrice((double Price, double Weight)[] items)
+        {
+            Assert.All(items, item => Assert.Equal(2 * item.Weight, item.Price));
+            return items.Average(item => item.Price);
+        }
     }
 
     [Fact]

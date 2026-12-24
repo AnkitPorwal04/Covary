@@ -225,6 +225,8 @@ public sealed class LinearRegression
     /// <inheritdoc cref="TestSlopes" path="/exception" />
     public ConfidenceInterval ConfidenceIntervalForSlope(int input, double confidence)
     {
+        CheckInsideZeroToOne(confidence, nameof(confidence));
+
         var standardError = StandardErrorOfSlope(input);
         CheckNoise();
 
@@ -323,6 +325,8 @@ public sealed class LinearRegression
     /// <inheritdoc cref="ConfidenceIntervalAt(double, double)" />
     public ConfidenceInterval ConfidenceIntervalAt(ReadOnlySpan<double> x, double confidence)
     {
+        CheckInsideZeroToOne(confidence, nameof(confidence));
+
         var standardError = StandardErrorAt(x);
         CheckNoise();
 

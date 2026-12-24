@@ -34,8 +34,8 @@ public readonly record struct ConfidenceInterval(double Lower, double Upper, dou
     {
         CheckInsideZeroToOne(confidence, nameof(confidence));
 
-        var mean = values.Mean();
         var variance = values.SampleVariance();
+        var mean = values.Mean();
         if (Rounding.IsOnlyRounding(Math.Sqrt(variance), mean))
             throw new CalculationException("values do not vary enough to show how far off their mean may be");
 

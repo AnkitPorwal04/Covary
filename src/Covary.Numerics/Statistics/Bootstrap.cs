@@ -29,9 +29,9 @@ public static class Bootstrap
     /// </para>
     /// </remarks>
     /// <exception cref="CalculationException">
-    /// The sample does not vary. Or the statistic of the sample or of a resample is not finite, or that of a resample
-    /// throws one of these, such as a correlation when one pair was drawn every time. With more values that is rare. Or
-    /// every resample gives less than the sample, or every one more.
+    /// Every resample gives the same, such as a share of 0. Or the statistic of the sample or of a resample is not
+    /// finite, or that of a resample throws one of these, such as a correlation when one pair was drawn every time.
+    /// With more values that is rare. Or every resample gives less than the sample, or every one more.
     /// </exception>
     public static ConfidenceInterval ConfidenceIntervalFor<T>(
         ReadOnlySpan<T> sample,
@@ -50,9 +50,6 @@ public static class Bootstrap
         if (resamples < needed)
             throw new ArgumentOutOfRangeException(
                 nameof(resamples), resamples, $"A confidence of {confidence} needs at least {needed} resamples");
-
-        if (sample.ToArray().Distinct().Count() == 1)
-            throw new CalculationException("sample does not vary, so every resample would be the same");
 
         var ofSample = statistic(sample.ToArray());
         if (!double.IsFinite(ofSample))
@@ -74,6 +71,11 @@ public static class Bootstrap
 
             estimates[i] = estimate;
         }
+
+        // if none of 20 waits is over 30 minutes, the share is 0 in every resample. That does not show that it is 0
+        if (Rounding.IsOnlyRounding(estimates.Max() - estimates.Min(), ofSample))
+            throw new CalculationException(
+                $"Every resample gives {ofSample}, as the sample does, so they do not show how far off it may be");
 
         // the same values in another order can give a mean that differs in the last digits, by about 1e-16 of its size
         // mean - 1000 is small, but has the rounding of 1000. Only the statistic knows that size, so also allow 1e-10
