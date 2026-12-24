@@ -77,7 +77,7 @@ public class PlotColorTests
         plot.Text((0, 0), "a", new PlotColor(250, 250, 3));
         plot.Circle((0, 0), 1, fill: new PlotColor(250, 250, 4), outline: new PlotColor(250, 250, 5));
         plot.SlopeField((x, y) => 1, (0, 1), (0, 1), new PlotColor(250, 250, 6));
-        plot.FillUnder(x => 1, 0, 1, new PlotColor(250, 250, 7));
+        plot.FillUnder(x => 1, 0, 1, fill: new PlotColor(250, 250, 7));
         plot.VectorField((x, y) => (1, 1), (0, 1), (0, 1), new PlotColor(250, 250, 8));
         plot.Scatter([0], [0], color: new PlotColor(250, 250, 9));
         plot.Bars([0], [1], color: new PlotColor(250, 250, 10));

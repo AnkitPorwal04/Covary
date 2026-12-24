@@ -190,17 +190,18 @@ public sealed partial class Plot
 
     /// <summary>
     /// Fills the area between a function and 0, in apricot unless it has a fill. Under a probability density, that is
-    /// the probability of a value between from and to. NaN is not allowed. Add it before the curve, so the curve is
-    /// drawn on top.
+    /// the probability of a value between from and to. A change between two samples is missed, so raise samples for a
+    /// curve that moves fast. NaN is not allowed. Add it before the curve, so the curve is drawn on top.
     /// </summary>
     public void FillUnder(
         Func<double, double> f,
         double from,
         double to,
+        int samples = 257,
         PlotColor? fill = null)
     {
         RejectLog(LogY, "The area down to 0");
-        var (x, y) = Sample(f, from, to, samples: 257);
+        var (x, y) = Sample(f, from, to, samples);
 
         // up the left side, along the curve and down the right side. Closing the outline then runs back along 0
         Polygon([(from, 0), .. x.Zip(y), (to, 0)], fill ?? PlotColor.Apricot);
