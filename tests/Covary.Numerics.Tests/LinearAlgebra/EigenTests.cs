@@ -502,6 +502,27 @@ public class EigenTests
         Assert.Equal(expected, Eigen.Factorize(Matrix<double>.From([[1, 1], [0, 1 + gap]])).IsNearlyDefective);
     }
 
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(10, true)]
+    [InlineData(12, true)]
+    public void IsNearlyDefective_WhenOnlyAllVectorsTogetherAreDependent_IsTrue(int n, bool expected)
+    {
+        // for the companion matrix of (x - 1) * (x - 2) * ... * (x - n), the vector of k is within the product of
+        // |k - j| / (k + j) over the other j of the span of the rest, in any units: at best 2e-5 for 8 rows, 9e-7 for
+        // 10 and 3e-8 for 12. No two of them are that close
+        var c = new double[n + 1];
+        c[0] = 1;
+        for (var root = 1; root <= n; root++)
+        {
+            for (var i = root; i > 0; i--) c[i] -= root * c[i - 1];
+        }
+
+        var a = Matrix<double>.Create(n, n, (i, j) => i == 0 ? -c[j + 1] : i == j + 1 ? 1 : 0);
+
+        Assert.Equal(expected, Eigen.Factorize(a).IsNearlyDefective);
+    }
+
     [Fact]
     public void Factorize_WhenAxesHaveOtherUnits_ChangesOnlyTheVectors()
     {

@@ -115,14 +115,10 @@ public sealed class Eigen
             }
         }
 
-        // the solution for place k of h has length 1 and ends at entry k, and those for earlier places have a 0 there
-        // so entry k is the sine of the angle between it and the space they span
-        // rounding can turn (value - 1)^2 = 0 into (value - 1)^2 = epsilon, which moves two equal values, and their
-        // vectors, about root(epsilon) apart. Allow 100 times that
-        var smallestSine = 100 * Math.Sqrt(Rounding.MachineEpsilon<double>());
-        var isNearlyDefective = Enumerable.Range(0, n).Any(k => solutions[k][order[k]].Magnitude < smallestSine);
+        // the angles between the vectors depend on the units of the axes
+        var inUnits = Matrix<Complex>.Create(n, n, (i, k) => vectors[listed[i], k] / units[i]);
 
-        return new Eigen(values, vectors, isNearlyDefective);
+        return new Eigen(values, vectors, HasDependentColumn(inUnits));
     }
 
     /// <summary>
@@ -205,6 +201,24 @@ public sealed class Eigen
         } while (anyChanged);
 
         return units;
+    }
+
+    /// <summary>True if a column of v is almost a linear combination of the others.</summary>
+    private static bool HasDependentColumn(Matrix<Complex> v)
+    {
+        var lu = Lu<Complex>.Factorize(v);
+        if (lu.IsSingular) return true;
+
+        // row k of v^-1 times column k is 1, and times any other column 0. So the row is at right angles to the span of
+        // the others, and column k ends 1 / |row k| away from it. Divided by |column k|, that is the sine of the angle
+        var n = v.Rows;
+        var inverse = Matrix<Complex>.Identity(n).MapColumns(n, lu.SolveUnchecked).Transpose();
+        var sines = Enumerable.Range(0, n).Select(k => 1 / inverse.Column(k).Norm / v.Column(k).Norm);
+
+        // rounding can turn (value - 1)^2 = 0 into (value - 1)^2 = epsilon, which moves two equal values, and their
+        // vectors, about root(epsilon) apart. Allow 100 times that
+        var smallestSine = 100 * Math.Sqrt(Rounding.MachineEpsilon<double>());
+        return sines.Any(sine => !(sine >= smallestSine));
     }
 
     /// <summary>Makes every entry 0 that is more than one place below the diagonal.</summary>
