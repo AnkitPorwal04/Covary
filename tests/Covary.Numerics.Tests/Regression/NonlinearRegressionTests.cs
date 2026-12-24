@@ -234,6 +234,42 @@ public class NonlinearRegressionTests
     }
 
     [Fact]
+    public void Intervals_WhenTheCurvePassesThroughEveryPoint_ThrowWherePredictDoesNot()
+    {
+        var fit = Decay(Hours, [.. Hours.Select(x => 3 * Math.Exp(-0.7 * x) + 1)], [1, 1, 0]);
+
+        Assert.Throws<CalculationException>(() => fit.ConfidenceIntervalForParameter(1, 0.95));
+        Assert.Throws<CalculationException>(() => fit.ConfidenceIntervalAt(0, 0.95));
+        Assert.Throws<CalculationException>(() => fit.PredictionIntervalAt(0, 0.95));
+        Assert.Equal(4, fit.Predict(0), 1e-13);
+    }
+
+    [Fact]
+    public void Intervals_WhenLargeTermsCancelOnAnExactCurve_StillThrow()
+    {
+        // y = 300.1 - 0.3 * x. The residuals are the rounding of the terms, and so are larger than the rounding of y
+        var fit = NonlinearRegression.Fit(
+            [997, 998, 999, 1001, 1002, 1003], [1, 0.7, 0.4, -0.2, -0.5, -0.8], (x, p) => p[0] + p[1] * x, [1, 1]);
+
+        Assert.Throws<CalculationException>(() => fit.PredictionIntervalAt(1000, 0.95));
+    }
+
+    [Fact]
+    public void Intervals_WhenTheNoiseIsTiny_HaveItsWidth()
+    {
+        // the worked example with a billionth of its noise, around the same curve
+        var fit = NonlinearRegression.Fit([1, 2, 3], [4 - 1e-9, 8 + 2e-9, 12 - 1e-9], (x, p) => p[0] * p[0] * x, [1]);
+
+        var parameter = fit.ConfidenceIntervalForParameter(0, 0.5);
+        var curve = fit.ConfidenceIntervalAt(2, 0.5);
+        var next = fit.PredictionIntervalAt(2, 0.5);
+
+        Assert.Equal(2e-9 * Math.Sqrt(1.0 / 7) / 4, parameter.Upper - parameter.Lower, 1e-13);
+        Assert.Equal(2e-9 * Math.Sqrt(4.0 / 7), curve.Upper - curve.Lower, 1e-13);
+        Assert.Equal(2e-9 * Math.Sqrt(2 + 4.0 / 7), next.Upper - next.Lower, 1e-13);
+    }
+
+    [Fact]
     public void Fit_WhenTheCurveChangesItsParameters_GivesTheSameAnswer()
     {
         var expected = Decay(Hours, Readings, [1, 1, 0]);
