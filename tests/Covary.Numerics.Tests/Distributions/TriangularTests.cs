@@ -82,6 +82,9 @@ public class TriangularTests
         var d = Math.Pow(2, -24);
 
         Assert.Equal(-d, new Triangular(-2, -1, 0).Quantile(1 - d * d / 2));
+
+        // the right side is so narrow that the share on the left of the mode rounds to 1
+        Assert.Equal(1e-17, new Triangular(-1, 0, 1e-17).Quantile(1));
     }
 
     [Theory]

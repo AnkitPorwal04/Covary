@@ -109,7 +109,7 @@ public sealed record Triangular : IContinuousDistribution
         var right = (Max - Mode) / _width;
         var pastMode = probability - left;
         if (pastMode < 0) return Min + _width * Math.Sqrt(probability * left);
-        if (pastMode >= right / 2) return Max - _width * Math.Sqrt((1 - probability) * right);
+        if (1 - probability <= right / 2) return Max - _width * Math.Sqrt((1 - probability) * right);
 
         // just past the mode, max minus a distance would lose the digits of a small answer, so measure from the mode
         // a share u of the way to max covers a share s = 2u - u^2 of this side, so u = 1 - root(1 - s), and that is
