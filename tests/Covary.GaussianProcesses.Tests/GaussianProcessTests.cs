@@ -163,7 +163,7 @@ public class GaussianProcessTests
     {
         var gp = new GaussianProcess(new Rbf(1, 1), 0.1);
 
-        Assert.Throws<ArgumentException>("x", () => gp.Fit([], []));
+        Assert.Throws<ArgumentException>("x", () => gp.Fit(Array.Empty<double>(), []));
     }
 
     [Theory]
@@ -371,7 +371,7 @@ public class GaussianProcessTests
     {
         var gp = new GaussianProcess(new Rbf(1, 1), 0.1);
 
-        Assert.Throws<ArgumentException>("points", () => gp.Prior([]));
+        Assert.Throws<ArgumentException>("points", () => gp.Prior(Array.Empty<double>()));
     }
 
     [Theory]
