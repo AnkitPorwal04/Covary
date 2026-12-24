@@ -94,9 +94,16 @@ public class ContentsTests
     [InlineData("- Coin flips", "start with a link to the lesson")]
     [InlineData("- [Coins](Learn/Coins.md)", "there is no page at Learn/Coins.md")]
     [InlineData("- [Flips](Learn/Probability/CoinFlips.md)", "Learn/Probability/CoinFlips.md is already in the list")]
+    [InlineData(
+        "- [Dice](Learn/Probability/Dice.md) What a throw Needs before it counts.",
+        "the summary ends at Needs, so a link must follow it")]
+    [InlineData(
+        "- [Dice](Learn/Probability/Dice.md) What it Needs to win. Needs [counting](Learn/Numbers/Counting.md).",
+        "the summary ends at Needs, so a link must follow it")]
     public void Build_WhenAnItemOfTheContentsIsWrong_NamesTheLine(string item, string message)
     {
-        var site = TestSite.Build([("Index.md", $"{Index}\n{item}"), .. Lessons]);
+        var site = TestSite.Build(
+            [("Index.md", $"{Index}\n{item}"), .. Lessons, ("Learn/Probability/Dice.md", "# Dice")]);
 
         Assert.Equal($"content/Index.md(12): {message}", Assert.Single(site.Mistakes).ToString());
     }
