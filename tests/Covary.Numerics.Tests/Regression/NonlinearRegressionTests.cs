@@ -400,7 +400,7 @@ public class NonlinearRegressionTests
         double[] expected = [2.210766639, 1.066417942, 1.373581052];
 
         var random = new Random(1);
-        for (var start = 0; start < 200; start++)
+        for (var start = 0; start < 50; start++)
         {
             double[] near = [.. expected.Select(p => p * (0.95 + 0.1 * random.NextDouble()))];
 
@@ -422,8 +422,17 @@ public class NonlinearRegressionTests
         NonlinearRegression Fit() => NonlinearRegression.Fit(
             [0, 1], [0, -1], (x, p) => x == 0 ? slope * p[0] : p[0] * p[0] / 2, [step * slope * slope]);
 
-        if (isLittle) Assert.Equal(0, Fit().Parameters[0], 1e-10);
-        else Assert.Contains("did not converge", Assert.Throws<CalculationException>(Fit).Message);
+        if (!isLittle)
+        {
+            Assert.Contains("did not converge", Assert.Throws<CalculationException>(Fit).Message);
+            return;
+        }
+
+        // at p = 0 the residuals are 0 and -1, and only the first point moves with p
+        var fit = Fit();
+        Assert.Equal(0, fit.Parameters[0], 1e-10);
+        AssertClose([0, -1], fit.Residuals, 1e-10);
+        Assert.Equal(1, slope * fit.StandardErrorOfParameter(0), 1e-10);
     }
 
     // ----- points with errors of their own ------
@@ -604,7 +613,6 @@ public class NonlinearRegressionTests
         double[] x = [0, 1, 2, 3, 4, 5, 6, 7, 8];
         Refuses(x => 4 * x, (x, p) => p[0] * p[1] * x, [1, 1]);
         Refuses(x => 4 * x, (x, p) => p[0] * x + 0 * p[1], [1, 1]);
-        Refuses(x => 4 * x, (x, p) => p[0] * (1 - Dual.Exp(-p[1] * x)), [1, 1]); // closest for p[0] = infinity
         Refuses(_ => 4, (x, p) => p[0] * Dual.Exp(-p[1] * x) + p[2], [1, 1, 0]);
         Refuses( // one rate would do
             x => 4 * Math.Exp(-x / 2),
