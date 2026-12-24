@@ -186,6 +186,49 @@ public class MetropolisTests
         Assert.Equal(1, draws.StandardDeviation(p => p[0]), 0.1);
     }
 
+    [Theory]
+    [InlineData(0, double.MaxValue, 1)]
+    [InlineData(-double.MaxValue, 0, -1)]
+    public void Sample_WhenTheSecondLimitIsVeryFarAway_StillReachesTheFirst(double lower, double upper, double mean)
+    {
+        // e^-|x| on one side of 0. A share of 1 - e^-0.1 = 0.095 lies within 0.1 of it
+        var draws = Metropolis.Sample(
+            p => -Math.Abs(p[0]), [mean], [1], new Random(1), 5_000, lower: [lower], upper: [upper]);
+
+        Assert.Equal(mean, draws.Mean(p => p[0]), 0.1);
+        Assert.Equal(0.095, draws.Probability(p => Math.Abs(p[0]) < 0.1), 0.03);
+    }
+
+    [Theory]
+    [InlineData(0, double.PositiveInfinity, 0.798, 0.603)] // root(2 / pi) and root(1 - 2 / pi)
+    [InlineData(-0.5, 2, 0.446, 0.614)]
+    [InlineData(-9e12, 9e12, 0, 1)]
+    [InlineData(-9e12, double.PositiveInfinity, 0, 1)]
+    public void Sample_WhenLimitsCutANormal_MatchesTheMomentsOfWhatIsLeft(
+        double lower, double upper, double mean, double deviation)
+    {
+        // from the formulas of a truncated normal: the mean is (f(lower) - f(upper)) / (F(upper) - F(lower))
+        var draws = Metropolis.Sample(
+            p => -p[0] * p[0] / 2, [0.5], [1], new Random(1), 10_000, lower: [lower], upper: [upper]);
+
+        Assert.Equal(mean, draws.Mean(p => p[0]), 0.04);
+        Assert.Equal(deviation, draws.StandardDeviation(p => p[0]), 0.04);
+    }
+
+    [Theory]
+    [InlineData(-1e16, 1e16)]
+    [InlineData(-1e16, double.PositiveInfinity)]
+    [InlineData(-double.MaxValue, double.MaxValue)]
+    public void Sample_WhenEveryLimitIsTooFarForTheSpread_Throws(double lower, double upper)
+    {
+        // near 0 the draws would be steps of 2 or more apart, for a normal with a deviation of 1
+        var error = Assert.Throws<ArgumentException>(
+            "initialSpread",
+            () => Metropolis.Sample(p => -p[0] * p[0] / 2, [0], [1], new Random(1), lower: [lower], upper: [upper]));
+
+        Assert.Contains("infinity for none", error.Message);
+    }
+
     [Fact]
     public void Sample_WhenAnUnknownHasTwoLimits_IsUniformBetweenThem()
     {

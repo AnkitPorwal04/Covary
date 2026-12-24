@@ -98,6 +98,22 @@ public class NutsTests
         }
     }
 
+    [Theory]
+    [InlineData(0, double.PositiveInfinity, 0.798, 0.603)] // root(2 / pi) and root(1 - 2 / pi)
+    [InlineData(-0.5, 2, 0.446, 0.614)]
+    [InlineData(-9e12, 9e12, 0, 1)]
+    [InlineData(-9e12, double.PositiveInfinity, 0, 1)]
+    public void Sample_WhenLimitsCutANormal_MatchesTheMomentsOfWhatIsLeft(
+        double lower, double upper, double mean, double deviation)
+    {
+        // from the formulas of a truncated normal: the mean is (f(lower) - f(upper)) / (F(upper) - F(lower))
+        var draws = Nuts.Sample(
+            WithGradient(p => -p[0] * p[0] / 2), [0.5], [1], new Random(1), 2_000, lower: [lower], upper: [upper]);
+
+        Assert.Equal(mean, draws.Mean(p => p[0]), 0.07);
+        Assert.Equal(deviation, draws.StandardDeviation(p => p[0]), 0.05);
+    }
+
     [Fact]
     public void Sample_WhenALineGoesThroughYears_MatchesLinearRegression()
     {
