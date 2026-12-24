@@ -35,13 +35,13 @@ public class NormalMixtureTests
     }
 
     [Theory]
-    [InlineData(3, 0)]
+    [InlineData(3.3, 0)]
     [InlineData(0, 1e-150)]
     [InlineData(0, 1e100)]
     public void Quantile_WhenThePartsAreTheSame_IsThatOfOnePart(double mean, double deviation)
     {
         var normal = Normal.FromStandardDeviation(mean, deviation);
-        var mixture = new NormalMixture([0.5, 0.5], [normal, normal]);
+        var mixture = new NormalMixture([0.3, 0.7], [normal, normal]);
 
         Assert.Equal(normal.Quantile(0.3), mixture.Quantile(0.3), 1e-12 * deviation);
     }

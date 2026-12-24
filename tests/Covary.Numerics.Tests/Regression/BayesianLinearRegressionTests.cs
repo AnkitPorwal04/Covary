@@ -205,6 +205,15 @@ public class BayesianLinearRegressionTests
     }
 
     [Fact]
+    public void Quantile_WhenTheVarianceUnderflows_ThrowsAndDoesNotGiveTheMean()
+    {
+        // the variance is about 1e-340, which is 0 in doubles
+        var tiny = BayesianLinearRegression.Fit(Hours, Marks, StandardNormal).Combination([1e-170]);
+
+        Assert.Throws<CalculationException>(() => tiny.Quantile(0.9));
+    }
+
+    [Fact]
     public void Slope_WhenDrawnFromItsPrior_IsInsideA95PercentIntervalIn95Percent()
     {
         var random = new Random(2);
