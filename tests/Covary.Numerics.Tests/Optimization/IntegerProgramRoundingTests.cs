@@ -175,6 +175,8 @@ public class IntegerProgramRoundingTests
     [InlineData(0.1, 0.3 - 1e-10, 2)]
     [InlineData(1e12, 3e12 - 0.5, 2)]
     [InlineData(1e12, 3e12 - 1, 2)]
+    [InlineData(1e11, 3e11 - 0.05, 2)]
+    [InlineData(1e12, 0.3 / 0.1 * 1e12, 3)]
     public void Maximize_WhenALimitIsNearlyReached_AllowsOnlyRounding(double factor, double limit, double expected)
     {
         var most = IntegerProgram.Maximize([1], [AtMost([factor], limit)], lower: [0], upper: [2000]);
@@ -183,6 +185,19 @@ public class IntegerProgramRoundingTests
         // the same below 0, with a lower limit
         var least = IntegerProgram.Minimize([1], [AtLeast([factor], -limit)], lower: [-2000], upper: [0]);
         Assert.Equal(-expected, least.Value);
+    }
+
+    [Theory]
+    [InlineData(-0.05, 1)]
+    [InlineData(-2.7e-17, 0)] // 0.3 - 0.1 - 0.2
+    public void Maximize_WhenLargeTermsCancel_KeepsTheSmallLimit(double limit, double expected)
+    {
+        // 1e11 * (x - y) is a whole number of 1e11, whatever the size of its terms
+        var program = IntegerProgram.Maximize([1, -1], [AtMost([1e11, -1e11], limit)], lower: [0, 0], upper: [3, 3]);
+        Assert.Equal(-expected, program.Value);
+
+        // 0.1 * 3 - 0.3 is 5.6e-17, and means 0
+        Assert.Equal(3, IntegerProgram.Maximize([1, 0], [AtMost([0.1, -0.3], 0)], lower: [0, 0], upper: [3, 1]).Value);
     }
 
     [Fact]

@@ -116,11 +116,13 @@ internal sealed class BranchAndBound(Matrix<double> rows, bool[] isWhole, double
             var (sum, size) = (terms.Sum(), terms.Sum(Math.Abs));
 
             // 0.1 * 3 is a little more than 0.3. But whole numbers add up exactly below 2^53, so there only the limit
-            // can be rounded, and a sum that is 1 too large breaks it
-            var rounding = SimplexTable.RoundedLimit * size;
-            if (size < 1L << 53 && terms.All(double.IsInteger)) rounding = Math.Min(rounding, 0.1);
-
-            if (sum < low[x.Length + i] - rounding || sum > high[x.Length + i] + rounding) return false;
+            // can be rounded, in its last digits
+            var isExact = size < 1L << 53 && terms.All(double.IsInteger);
+            double Rounding(double limit) => isExact
+                ? Math.Min(SimplexTable.RoundedLimit * size, Math.Clamp(3e-16 * Math.Abs(limit), 1e-6, 0.1))
+                : SimplexTable.RoundedLimit * size;
+            var (least, most) = (low[x.Length + i], high[x.Length + i]);
+            if (sum < least - Rounding(least) || sum > most + Rounding(most)) return false;
         }
 
         return true;
