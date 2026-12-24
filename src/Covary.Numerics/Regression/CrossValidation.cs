@@ -52,7 +52,10 @@ public static class CrossValidation
     /// or one apart, and the model is fitted once for each fold.
     /// </summary>
     /// <param name="x">Where each point was measured. In a matrix, a row is a point and a column is an input.</param>
-    /// <param name="y">What was measured there, in the same order as x.</param>
+    /// <param name="y">
+    /// What was measured there, in the same order as x. If it is a Vector, or whole numbers in brackets such as [1, 2]
+    /// for a model that takes doubles, write Predict&lt;double&gt;.
+    /// </param>
     /// <param name="folds">Often 5 or 10. With as many as there are points, each is left out alone.</param>
     /// <param name="random">
     /// The same seed gives the same folds. To compare models on equal terms, pass a new Random(1) for each.
@@ -71,7 +74,8 @@ public static class CrossValidation
     /// </para>
     /// </remarks>
     /// <exception cref="CalculationException">
-    /// The fit throws one of these without the points of a fold, or a prediction is not finite.
+    /// The fit throws one of these or an ArgumentException without the points of a fold, such as when too few are left.
+    /// Or a prediction is not finite.
     /// </exception>
     public static double[] Predict<T>(
         Matrix<double> x,
@@ -80,9 +84,7 @@ public static class CrossValidation
         Random random,
         Func<Matrix<double>, T[], Func<ReadOnlySpan<double>, double>> fit)
     {
-        CheckSameCount(x, y);
-        CheckFinite(x, nameof(x));
-        ArgumentNullException.ThrowIfNull(fit);
+        CheckArguments(x, y, random, fit);
         CheckFolds(folds, x.Rows, "points");
 
         int[][] rowsAlone = [.. Enumerable.Range(0, x.Rows).Select(i => new[] { i })];
@@ -95,10 +97,16 @@ public static class CrossValidation
     /// one patient. So it shows how well the model predicts a new group.
     /// </summary>
     /// <param name="x">Where each point was measured. In a matrix, a row is a point and a column is an input.</param>
-    /// <param name="y">What was measured there, in the same order as x.</param>
+    /// <param name="y">
+    /// What was measured there, in the same order as x. If it is a Vector, or whole numbers in brackets such as [1, 2]
+    /// for a model that takes doubles, write Predict&lt;double&gt;.
+    /// </param>
     /// <param name="groups">The name of the group of each point.</param>
     /// <param name="folds">Often 5 or 10. With as many as there are groups, each is left out alone.</param>
-    /// <param name="random">The same seed gives the same folds.</param>
+    /// <param name="random">
+    /// The same seed gives the same folds. Only groups of the same size can change places, so if all sizes differ,
+    /// every seed gives the same folds.
+    /// </param>
     /// <param name="fit">Fits the model to the points it is given, and returns the function that predicts one.</param>
     /// <returns>A prediction for each y, in the same order.</returns>
     /// <remarks>
@@ -106,7 +114,8 @@ public static class CrossValidation
     /// fewest points so far.
     /// </remarks>
     /// <exception cref="CalculationException">
-    /// The fit throws one of these without the points of a fold, or a prediction is not finite.
+    /// The fit throws one of these or an ArgumentException without the points of a fold, such as when too few are left.
+    /// Or a prediction is not finite.
     /// </exception>
     public static double[] Predict<T>(
         Matrix<double> x,
@@ -116,9 +125,7 @@ public static class CrossValidation
         Random random,
         Func<Matrix<double>, T[], Func<ReadOnlySpan<double>, double>> fit)
     {
-        CheckSameCount(x, y);
-        CheckFinite(x, nameof(x));
-        ArgumentNullException.ThrowIfNull(fit);
+        CheckArguments(x, y, random, fit);
         int[][] rowsOfGroups = [.. RowsOfGroups(groups, y).Values];
         CheckFolds(folds, rowsOfGroups.Length, "groups");
 
@@ -154,12 +161,13 @@ public static class CrossValidation
             {
                 return fit(seenX, [.. seen.Select(i => y[i])]);
             }
-            catch (CalculationException error)
+            catch (Exception error) when (error is CalculationException or ArgumentException)
             {
-                // an input that is 1 only for a rare category can be 0 at every point that is left
+                // an input that is 1 only for a rare category can be 0 at every point that is left, so what is wrong
+                // with these points need not be wrong with all of them
                 throw new CalculationException(
-                    $"The fit failed on {seen.Length} of the {y.Length} points, without those of one fold. More " +
-                    "folds leave out fewer at a time", error);
+                    $"The fit failed on {seen.Length} of the {y.Length} points, without those of one fold: " +
+                    error.Message, error);
             }
         }
     }
@@ -181,6 +189,21 @@ public static class CrossValidation
         }
 
         return foldOf;
+    }
+
+    private static void CheckArguments<T>(
+        Matrix<double> x,
+        ReadOnlySpan<T> y,
+        Random random,
+        Func<Matrix<double>, T[], Func<ReadOnlySpan<double>, double>> fit)
+    {
+        CheckSameCount(x, y);
+        CheckFinite(x, nameof(x));
+
+        // the fit would count the points it is given, and so name the wrong one
+        if (y.ToArray() is double[] values) CheckFinite(values, nameof(y));
+        ArgumentNullException.ThrowIfNull(random);
+        ArgumentNullException.ThrowIfNull(fit);
     }
 
     private static void CheckFolds(int folds, int count, string what)

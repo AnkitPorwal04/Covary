@@ -147,6 +147,22 @@ public class CrossValidationTests
     }
 
     [Fact]
+    public void Predict_WhenNoTwoGroupsHaveOneSize_GivesTheSameFoldsForEverySeed()
+    {
+        // 4 goes first, then 3, 2 joins the 3 and 1 joins the 4
+        string[] groups = [.. "dcbdacdbcd".Select(letter => $"{letter}")];
+        double[] x = [.. groups.Select(group => group is "a" or "d" ? 1.0 : 0)];
+
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var shares = CrossValidation.Predict(
+                x, x, groups, folds: 2, new Random(seed), (seen, _) => _ => seen.Average());
+
+            Assert.Equal(x.Select(value => 1 - value), shares);
+        }
+    }
+
+    [Fact]
     public void Predict_WhenTheSeedIsTheSame_ComparesModelsOnTheSameFolds()
     {
         double[] x = [.. Enumerable.Range(0, 30)];
@@ -172,6 +188,18 @@ public class CrossValidationTests
         Assert.Equal(
             CrossValidation.Predict(column, y, groups, 3, new Random(1), (x, y) => LinearRegression.Fit(x, y).Predict),
             CrossValidation.Predict(x, y, groups, 3, new Random(1), (x, y) => LinearRegression.Fit(x, y).Predict));
+    }
+
+    [Fact]
+    public void Predict_WhenYIsAVector_TakesItAsDoubles()
+    {
+        // without the double in Predict<double>, this does not compile
+        var y = Vector<double>.From([1, 2, 6]);
+
+        var predicted = CrossValidation.Predict<double>(
+            [0, 1, 2], y, folds: 3, new Random(1), (_, seen) => _ => seen.Average());
+
+        Assert.Equal([4, 3.5, 1.5], predicted);
     }
 
     [Fact]
@@ -219,7 +247,34 @@ public class CrossValidationTests
             x, [1.0, 2, 3, 4, 5], folds: 5, new Random(1), (x, y) => LinearRegression.Fit(x, y).Predict));
 
         Assert.Contains("failed on 4 of the 5 points", error.Message);
-        Assert.Contains("Input 0 is the same at every point", error.InnerException!.Message);
+        Assert.Contains("Input 0 is the same at every point", error.Message);
+        Assert.IsType<CalculationException>(error.InnerException);
+    }
+
+    [Fact]
+    public void Predict_WhenThePointsLeftAreBadArguments_SaysThatTheyAreNotAllOfThem()
+    {
+        // y has a true, but not without its fold. And a line needs 3 points, where 2 of the 4 are left
+        double[] x = [1, 2, 3, 4, 5, 6, 7, 8];
+        bool[] y = [false, false, false, true, false, false, false, false];
+
+        var oneAnswer = Assert.Throws<CalculationException>(() => CrossValidation.Predict(
+            x, y, folds: 4, new Random(1), (x, y) => LogisticRegression.Fit(x, y).Predict));
+        var tooFew = Assert.Throws<CalculationException>(() => CrossValidation.Predict(
+            x[..4], x[..4], folds: 2, new Random(1), (x, y) => LinearRegression.Fit(x, y).Predict));
+
+        Assert.Contains("failed on 6 of the 8 points, without those of one fold: y is False", oneAnswer.Message);
+        Assert.Contains("failed on 2 of the 4 points, without those of one fold: At least 3", tooFew.Message);
+        Assert.IsAssignableFrom<ArgumentException>(oneAnswer.InnerException);
+    }
+
+    [Fact]
+    public void Predict_WhenTheFitHasAFaultOfItsOwn_LetsItThrough()
+    {
+        double[] x = [1, 2, 3];
+
+        Assert.Throws<InvalidOperationException>(() => CrossValidation.Predict(
+            x, x, folds: 3, new Random(1), (_, _) => throw new InvalidOperationException()));
     }
 
     [Theory]
@@ -250,6 +305,10 @@ public class CrossValidationTests
         AssertThrows("Entry (0, 0) is NaN", () => CrossValidation.Predict(
             Matrix<double>.From([[double.NaN], [1]]), [1.0, 2], 2, new Random(1), (_, _) => _ => 0));
 
+        // the place among all the points, and not among those that a fit is given
+        AssertThrows("y[2] is NaN", () => Predict(x, [1, 2, double.NaN, 4], 2));
+        AssertThrows("y[2] is NaN", () => PredictGroups(x, [1, 2, double.NaN, 4], groups, 2));
+
         // groups that were never read must not turn into no groups
         AssertThrows("y has 4 values, but groups has 0", () => PredictGroups(x, x, null, 2));
         AssertThrows("groups[1] is missing", () => PredictGroups(x, x, ["a", "", "b", "c"], 2));
@@ -257,6 +316,9 @@ public class CrossValidationTests
 
         Func<double[], double[], Func<double, double>> none = null!;
         Assert.Throws<ArgumentNullException>("fit", () => CrossValidation.Predict(x, x, 2, new Random(1), none));
+        Assert.Throws<ArgumentNullException>("random", () => CrossValidation.Predict(x, x, 2, null!, (_, _) => _ => 0));
+        Assert.Throws<ArgumentNullException>(
+            "random", () => CrossValidation.Predict(x, x, groups, 2, null!, (_, _) => _ => 0));
 
         static double[] Predict(double[] x, double[] y, int folds) =>
             CrossValidation.Predict(x, y, folds, new Random(1), (_, _) => _ => 0);
