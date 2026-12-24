@@ -42,7 +42,7 @@ Close everything else, plug in the charger, and run this from the root of the re
 dotnet run -c Release --project benchmarks/Covary.Comparison
 ```
 
-It checks that all the answers agree, times everything, and writes a table in Markdown to `BenchmarkDotNet.Artifacts/results`, with the date, the machine, the runtime and the versions. Three shorter runs:
+It checks that all the answers agree, times everything, and prints a table with the median, the shortest and the longest of 10 runs. If nothing failed, it writes the same numbers to `benchmarks/comparison.json`, with the date, the machine and the versions. It only starts on a commit of main, without changes in `src`, `benchmarks` or `Directory.Build.props`, so that everybody can find the version that was timed. Three shorter runs, which write no file:
 
 ```sh
 dotnet run -c Release --project benchmarks/Covary.Comparison -- check

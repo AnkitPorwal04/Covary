@@ -3,6 +3,7 @@ using BenchmarkDotNet.Attributes;
 namespace Covary.Comparison.Distributions;
 
 /// <summary>Drawing from a normal distribution, and its cumulative probabilities.</summary>
+[BenchmarkCategory("Distributions")]
 public class NormalComparison : Comparison
 {
     private double[] _z = null!;

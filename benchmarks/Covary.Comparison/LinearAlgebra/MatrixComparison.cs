@@ -3,6 +3,7 @@ using BenchmarkDotNet.Attributes;
 namespace Covary.Comparison.LinearAlgebra;
 
 /// <summary>Multiplying dense matrices, factorising them, and solving A * x = b with the factors.</summary>
+[BenchmarkCategory("Linear algebra")]
 public class MatrixComparison : Comparison
 {
     [Params(32, 128, 512, 1024)]
