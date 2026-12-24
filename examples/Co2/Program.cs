@@ -4,7 +4,7 @@ using Covary.Numerics.Statistics;
 using Covary.Plots;
 
 // how fast is carbon dioxide in the air rising? These are the means of each year at Mauna Loa, in parts per million
-using var file = File.OpenText(Path.Combine(AppContext.BaseDirectory, "co2.csv"));
+var file = Path.Combine(AppContext.BaseDirectory, "co2.csv");
 var rows = Csv.Read(file, row => (Year: row.Double("year"), Level: row.Double("mean"))).ToArray();
 double[] years = [.. rows.Select(row => row.Year)];
 double[] levels = [.. rows.Select(row => row.Level)];
