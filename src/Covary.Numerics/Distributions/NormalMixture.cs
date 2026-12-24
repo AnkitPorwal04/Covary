@@ -45,6 +45,9 @@ internal sealed class NormalMixture(double[] weights, Normal[] parts) : IContinu
     {
         CheckInsideZeroToOne(probability, nameof(probability));
 
+        // with no variance the value is always the mean, and there is no range to search
+        if (Variance == 0) return Mean;
+
         // near 1, doubles are too far apart for a deviation of 1e-14, so look for the distance from the mean
         var mean = Mean;
         var centered = parts.Select(part => Normal.FromVariance(part.Mean - mean, part.Variance)).ToArray();

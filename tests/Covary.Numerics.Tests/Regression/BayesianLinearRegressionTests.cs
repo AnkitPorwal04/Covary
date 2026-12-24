@@ -135,6 +135,15 @@ public class BayesianLinearRegressionTests
     }
 
     [Fact]
+    public void Combination_WhenEveryWeightIsZero_IsAlwaysZero()
+    {
+        var nothing = BayesianLinearRegression.Fit(Hours, Marks, StandardNormal).Combination([0]);
+
+        Assert.Equal(0, nothing.Quantile(0.025));
+        Assert.Equal(0, nothing.Quantile(0.975));
+    }
+
+    [Fact]
     public void Slope_WhenDrawnFromItsPrior_IsInsideA95PercentIntervalIn95Percent()
     {
         var random = new Random(2);
