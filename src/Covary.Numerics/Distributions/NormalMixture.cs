@@ -35,9 +35,11 @@ internal sealed class NormalMixture(double[] weights, Normal[] parts) : IContinu
         return largest + Math.Log(weights.Zip(logs, (weight, log) => weight * Math.Exp(log - largest)).Sum());
     }
 
-    public double CumulativeProbability(double x) => Average(parts, part => part.CumulativeProbability(x));
+    // rounded weights can add up to just above 1
+    public double CumulativeProbability(double x) =>
+        Math.Min(Average(parts, part => part.CumulativeProbability(x)), 1);
 
-    public double ProbabilityAbove(double x) => Average(parts, part => part.ProbabilityAbove(x));
+    public double ProbabilityAbove(double x) => Math.Min(Average(parts, part => part.ProbabilityAbove(x)), 1);
 
     public double Quantile(double probability)
     {

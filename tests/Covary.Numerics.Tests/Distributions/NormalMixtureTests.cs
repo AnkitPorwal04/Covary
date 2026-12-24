@@ -16,6 +16,16 @@ public class NormalMixtureTests
     }
 
     [Fact]
+    public void Probabilities_WhenRoundedWeightsAddUpToMoreThanOne_AreAtMostOne()
+    {
+        // in doubles, 0.2 + 0.4 + 0.3 + 0.1 is one step above 1
+        var mixture = new NormalMixture([0.2, 0.4, 0.3, 0.1], [.. Enumerable.Repeat(Normal.Standard, 4)]);
+
+        Assert.Equal(1, mixture.CumulativeProbability(100));
+        Assert.Equal(1, mixture.ProbabilityAbove(-100));
+    }
+
+    [Fact]
     public void Quantile_WhenDoublesNearTheMeanAreFarApart_IsStillFound()
     {
         var normal = Normal.FromStandardDeviation(1, 1e-14);
