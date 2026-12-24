@@ -169,7 +169,8 @@ public class NonlinearRegressionTests
             fit,
             [1288.1396800, 1491.0792535, 583.23836877, 75.416644291, 0.96629502864, 0.39797285797, 0.049727297349],
             [4.6647963344, 39.571156086, 28.698696102, 5.5675370270, 0.031333340687, 0.014984928198, 0.0065842344623],
-            13.714600784));
+            13.714600784,
+            tolerance: 1e-6)); // a start that differs by 1e-9 moves the last step by up to 4e-7
     }
 
     // ----- what must not matter ------
@@ -751,12 +752,16 @@ public class NonlinearRegressionTests
 
     /// <summary>Checks 6 digits or more of every parameter, its standard error and the noise.</summary>
     private static void AssertCertified(
-        NonlinearRegression fit, double[] parameters, double[] standardErrors, double residualStandardDeviation)
+        NonlinearRegression fit,
+        double[] parameters,
+        double[] standardErrors,
+        double residualStandardDeviation,
+        double tolerance = 2e-7)
     {
         for (var j = 0; j < parameters.Length; j++)
         {
-            Assert.Equal(1, fit.Parameters[j] / parameters[j], 2e-7);
-            Assert.Equal(1, fit.StandardErrorOfParameter(j) / standardErrors[j], 2e-7);
+            Assert.Equal(1, fit.Parameters[j] / parameters[j], tolerance);
+            Assert.Equal(1, fit.StandardErrorOfParameter(j) / standardErrors[j], tolerance);
         }
 
         Assert.Equal(1, fit.ResidualStandardDeviation / residualStandardDeviation, 1e-9);
