@@ -42,14 +42,15 @@ Close everything else, plug in the charger, and run this from the root of the re
 dotnet run -c Release --project benchmarks/Covary.Comparison
 ```
 
-It checks that all the answers agree, times everything, and writes a table in Markdown to `BenchmarkDotNet.Artifacts/results`, with the date, the machine, the runtime and the versions. Two shorter runs:
+It checks that all the answers agree, times everything, and writes a table in Markdown to `BenchmarkDotNet.Artifacts/results`, with the date, the machine, the runtime and the versions. Three shorter runs:
 
 ```sh
 dotnet run -c Release --project benchmarks/Covary.Comparison -- check
+dotnet run -c Release --project benchmarks/Covary.Comparison -- check quick
 dotnet run -c Release --project benchmarks/Covary.Comparison -- --filter '*Fourier*' --job Dry
 ```
 
-The first only checks the answers, which takes a minute or more. The second runs the Fourier transforms once, to see that they work, and its times mean nothing.
+The first only checks the answers, which takes a minute or more. The second leaves out the matrices above 128 rows and takes a few seconds, so CI runs it for every pull request. The third runs the Fourier transforms once and then checks their answers, and its times mean nothing.
 
 ### With MKL
 
@@ -67,7 +68,7 @@ This adds two columns. It cannot run on a Mac with Apple silicon.
 - Every library gets the same numbers, already in its own types, and has to leave them as they were. `Libraries/` has one file for each, with every call that is timed.
 - Covary uses one thread. The others use several for large work, so each is shown with one thread and with its own default.
 - All of them are asked for the same: Q as well as R, vectors as well as values, and a Fourier transform without scaling.
-- Before the full run, the answers have to agree to 1e-9 of the largest number in each. Random samples have to have the right mean and variance.
+- The answers have to agree to 1e-9 of the largest number in each, and each probability to 1e-9 of itself. Random samples need the right mean and variance, and the right share below -2, -1, 0, 1 and 2.
 
 The times are for one machine, and say nothing about which library is more accurate. Some differences are left, and you should know them:
 
