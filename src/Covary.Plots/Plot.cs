@@ -144,17 +144,14 @@ public sealed partial class Plot
     {
         RejectLog(LogX || LogY, "A histogram");
         CheckX(values, XScale, nameof(values));
-        var binCount = bins ?? BarLayout.DefaultBinCount(values.Length);
-        ArgumentOutOfRangeException.ThrowIfLessThan(binCount, 1, nameof(bins));
 
         var all = values.ToArray();
         var range = new AxisRange(all.Min(), all.Max());
-        if (range.IsConstant)
-        {
-            // equal values leave no width to divide, so they share one bin with some room around them
-            range = XScale.Covering(all);
-            binCount = 1;
-        }
+        var binCount = bins ?? (range.IsConstant ? 1 : BarLayout.DefaultBinCount(values.Length));
+        ArgumentOutOfRangeException.ThrowIfLessThan(binCount, 1, nameof(bins));
+
+        // equal values leave no width to divide, so the bins share some room around them
+        if (range.IsConstant) range = XScale.Covering(all);
 
         var width = range.Width / binCount;
         var middles = new double[binCount];
