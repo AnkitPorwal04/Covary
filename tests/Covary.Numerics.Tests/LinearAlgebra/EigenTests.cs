@@ -216,6 +216,29 @@ public class EigenTests
     }
 
     [Fact]
+    public void Factorize_WhenAxesOfTwoBlocksAlternate_FindsBoth()
+    {
+        // axes 1 and 3 hold [1, 2; 3, 4], with the values (5 +- root(33)) / 2, and axes 2 and 4 hold 1e-20 times that
+        const double tiny = 1e-20;
+        var a = Matrix<double>.From([[1, 0, 2, 0], [0, tiny, 0, 2 * tiny], [3, 0, 4, 0], [0, 3 * tiny, 0, 4 * tiny]]);
+
+        var eigen = Eigen.Factorize(a);
+
+        var values = eigen.Values;
+        double[] expected = [(5 + Math.Sqrt(33)) / 2, (5 - Math.Sqrt(33)) / 2];
+        AssertClose([expected[0], expected[0] * tiny, expected[1] * tiny, expected[1]], values, 1e-14);
+        Assert.Equal(expected[0], values[1].Real / tiny, 1e-14);
+        Assert.Equal(expected[1], values[2].Real / tiny, 1e-14);
+
+        // the second entry of [1, y] is y = (value - 1) / 2, for both blocks
+        for (var k = 0; k < 2; k++)
+        {
+            Assert.Equal((expected[k] - 1) / 2, (eigen.Vectors[2, 3 * k] / eigen.Vectors[0, 3 * k]).Real, 1e-14);
+            Assert.Equal((expected[k] - 1) / 2, (eigen.Vectors[3, k + 1] / eigen.Vectors[1, k + 1]).Real, 1e-14);
+        }
+    }
+
+    [Fact]
     public void Factorize_WhenATriangleIsHiddenByTheOrderOfTheAxes_ReturnsItsDiagonalExactly()
     {
         // whichever axis comes first, the values are the entries that a triangular matrix has on its diagonal
@@ -260,6 +283,32 @@ public class EigenTests
         var a = Matrix<double>.From([[1, 3, -2], [2e-14, 1e-13, 2], [-1e-14, -3e-14, 1e-13]]);
 
         AssertClose([1 + 2e-14, 1.6e-13, 2e-14], Eigen.Factorize(a).Values, 1e-15);
+    }
+
+    [Fact]
+    public void Factorize_WhenAllValuesAreTinyBesideOneEntry_KeepsTheirVectors()
+    {
+        // three decays, each into the next, and the last into something stable. For the value -r_k, row i says
+        // r_{i-1} * x_{i-1} = (r_i - r_k) * x_i, so what comes before k is exactly 0
+        double[] rates = [9e-14, 3e-13, 4219, 0];
+        var a = Matrix<double>.Create(4, 4, (i, j) => i == j ? -rates[i] : i == j + 1 ? rates[j] : 0);
+
+        var eigen = Eigen.Factorize(a);
+
+        int[] order = [3, 0, 1, 2];
+        for (var k = 0; k < 4; k++)
+        {
+            var start = order[k];
+            var expected = new Vector<Complex>(4) { [start] = 1 };
+            for (var i = start + 1; i < 4; i++)
+            {
+                expected[i] = rates[i - 1] * expected[i - 1] / (rates[i] - rates[start]);
+            }
+
+            Assert.Equal(-rates[start], eigen.Values[k].Real);
+            var sign = expected.AsSpan().ToArray().MaxBy(entry => entry.Magnitude).Real < 0 ? -1 : 1;
+            AssertClose((expected * sign / expected.Norm).AsSpan(), eigen.Vectors.Column(k), 1e-15);
+        }
     }
 
     [Fact]

@@ -81,10 +81,10 @@ public sealed class Eigen
         // with the axes listed block by block, every entry below the blocks is exactly 0, and stays 0
         // so no rotation mixes two blocks, and what is large in one adds no rounding error to another
         var n = a.Rows;
-        var (listed, _) = FindBlocks(a);
+        var (listed, block) = FindBlocks(a);
         var balanced = Matrix<double>.Create(n, n, (i, j) => a[listed[i], listed[j]] / scale);
         var units = Balance(balanced);
-        var negligible = Rounding.MachineEpsilon<double>() * balanced.LargestMagnitude;
+        var rounding = RoundingInBlocks(balanced, block);
 
         // measured along other axes, the columns of a matrix, A becomes h = axes^-1 * A * axes
         // each step changes the axes and keeps A * axes = axes * h, until h is triangular
@@ -93,7 +93,7 @@ public sealed class Eigen
         var h = Matrix<Complex>.Create(n, n, (i, j) => balanced[i, j]);
         var axes = Matrix<Complex>.Create(n, n, (i, j) => i == listed[j] ? units[j] : 0);
         ReduceToHessenberg(h, axes);
-        ReduceToBlocks(h, axes, negligible);
+        ReduceToBlocks(h, axes, rounding);
         SplitBlocks(h, axes);
 
         // the two halves of a pair are neighbours in h and have equal keys, and OrderBy keeps such neighbours in order
@@ -102,7 +102,7 @@ public sealed class Eigen
             .ThenByDescending(k => Math.Abs(h[k, k].Imaginary))
             .ToArray();
         var values = Vector<Complex>.Create(n, k => scale * h[order[k], order[k]]);
-        var solutions = order.Select(k => SolveTriangular(h, k, negligible)).ToArray();
+        var solutions = order.Select(k => SolveTriangular(h, k, rounding)).ToArray();
 
         var vectors = new Matrix<Complex>(n, n);
         for (var k = 0; k < n; k++)
@@ -151,6 +151,21 @@ public sealed class Eigen
         var order = axes.OrderByDescending(i => axes.Count(j => needs[i][j])).ThenBy(i => first[i]).ToArray();
 
         return (order, order.Select(i => first[i]).ToArray());
+    }
+
+    /// <summary>The size of a rounding error in the block of each axis.</summary>
+    private static Vector<double> RoundingInBlocks(Matrix<double> a, int[] block)
+    {
+        var largest = new Vector<double>(a.Rows);
+        for (var i = 0; i < a.Rows; i++)
+        {
+            for (var j = 0; j < a.Rows; j++)
+            {
+                if (block[i] == block[j]) largest[block[i]] = Math.Max(largest[block[i]], Math.Abs(a[i, j]));
+            }
+        }
+
+        return Vector<double>.Create(a.Rows, i => Rounding.MachineEpsilon<double>() * largest[block[i]]);
     }
 
     /// <summary>
@@ -209,7 +224,7 @@ public sealed class Eigen
     /// Repeats the QR algorithm until h is triangular, except for 2 by 2 blocks on its diagonal. Each block holds two
     /// eigenvalues.
     /// </summary>
-    private static void ReduceToBlocks(Matrix<Complex> h, Matrix<Complex> axes, double negligible)
+    private static void ReduceToBlocks(Matrix<Complex> h, Matrix<Complex> axes, Vector<double> rounding)
     {
         var steps = 0;
         var end = h.Rows - 1;
@@ -217,7 +232,7 @@ public sealed class Eigen
         {
             // a 0 below the diagonal cuts h into blocks. Rows start to end are the last block that is not finished
             var start = end;
-            while (start > 0 && !IsNegligible(h, start, negligible)) start--;
+            while (start > 0 && !IsNegligible(h, start, rounding[start])) start--;
             if (start > 0) h[start, start - 1] = 0;
 
             if (start >= end - 1)
@@ -234,13 +249,13 @@ public sealed class Eigen
     }
 
     /// <summary>True if the entry just below the diagonal in row i is only rounding error.</summary>
-    private static bool IsNegligible(Matrix<Complex> h, int i, double negligible)
+    private static bool IsNegligible(Matrix<Complex> h, int i, double rounding)
     {
         // compare it with its neighbours, so that small values keep their digits beside large ones
         var epsilon = Rounding.MachineEpsilon<double>();
         var (a, b) = (h[i - 1, i - 1].Magnitude, h[i - 1, i].Magnitude);
         var (c, d) = (h[i, i - 1].Magnitude, h[i, i].Magnitude);
-        var limit = a + d == 0 ? negligible : epsilon * (a + d);
+        var limit = a + d == 0 ? rounding : epsilon * (a + d);
         if (c > limit) return false;
 
         // but what c does to the values also depends on b, which can be large. [a, b; c, d] has the values a + t and
@@ -377,7 +392,7 @@ public sealed class Eigen
     }
 
     /// <summary>Finds the x of length 1 where h * x = h_{k,k} * x, for a triangular h.</summary>
-    private static Vector<Complex> SolveTriangular(Matrix<Complex> h, int k, double negligible)
+    private static Vector<Complex> SolveTriangular(Matrix<Complex> h, int k, Vector<double> rounding)
     {
         // back substitution: x is 0 after entry k, and any multiple of x will do, so start with x_k = 1
         // row i says h_{i,i} * x_i + sum_{j>i}(h_{i,j} * x_j) = h_{k,k} * x_i, which gives x_i
@@ -391,7 +406,11 @@ public sealed class Eigen
             // if two values are equal, there may be no answer. In [1, 1; 0, 1], the first row says x_0 + 1 = x_0
             // a gap as small as rounding error makes x_0 so large that x points along [1, 0], the only eigenvector
             var gap = h[k, k] - h[i, i];
-            x[i] = sum / (gap.Magnitude < negligible ? negligible : gap);
+
+            // that error comes from the two blocks alone. There is none if both are a single 0, so take that of a 1
+            var smallest = Math.Max(rounding[k], rounding[i]);
+            if (smallest == 0) smallest = Rounding.MachineEpsilon<double>();
+            x[i] = sum / (gap.Magnitude < smallest ? smallest : gap);
 
             // with many equal values, each entry can be 1e16 times the one before, so stop them from overflowing
             if (x[i].Magnitude > 1e100) x /= x[i].Magnitude;
