@@ -24,7 +24,8 @@ namespace Covary.Numerics.Regression;
 /// </remarks>
 public sealed class BayesianLinearRegression
 {
-    // a size of the noise that is e^30, or 1e13, times less likely than the best does not count
+    // a size of the noise is left out if it is e^30, or 1e13, times less likely than the best, and adds that much less
+    // to a variance
     private const double Negligible = 30;
 
     private readonly Vector<double> _meanX;
@@ -39,6 +40,7 @@ public sealed class BayesianLinearRegression
     // how far the points are above the line of the prior: along the columns of U, and what is left
     private readonly Vector<double> _along;
     private readonly Vector<double> _rest;
+    private readonly double _squaredRest;
 
     // sizes that the noise may have, and the probability of each
     private readonly double[] _noises;
@@ -58,12 +60,15 @@ public sealed class BayesianLinearRegression
         (_u, _s, _v) = svd;
         _along = along;
         _rest = rest;
+        _squaredRest = rest.SquaredNorm;
 
         // before the points, every log(noise) is equally likely. After them, each is as likely as it makes the points
         // the evidence is the integral of that over log(noise)
-        var noises = Noises(rest.Length, rest.SquaredNorm, HighestNoise());
-        var best = noises.Max(LogDensityOfPoints);
-        _noises = [.. noises.Where(noise => LogDensityOfPoints(noise) > best - Negligible)];
+        var noises = Noises(rest.Length, _squaredRest, HighestNoise());
+        var likeliest = noises.Max(LogDensityOfPoints);
+        var widest = noises.Max(LogShareOfVariance);
+        _noises = [.. noises.Where(noise =>
+            LogDensityOfPoints(noise) > likeliest - Negligible || LogShareOfVariance(noise) > widest - Negligible)];
 
         var logs = _noises.Select(LogDensityOfPoints).ToArray();
         var logTotal = logs.Aggregate(LogOfSum);
@@ -238,10 +243,9 @@ public sealed class BayesianLinearRegression
         var rest = Vector<double>.Create(points, i => freeWithoutDoubt[i] == 0 ? 0 : _rest[i]);
 
         // the closest line to the others leaves that much less
-        var squaredRest = _rest.SquaredNorm;
         var smallestRest = Enumerable.Range(0, points).Min(i =>
-            squaredRest - (freeWithoutDoubt[i] == 0 ? 0 : _rest[i] * _rest[i] / freeWithoutDoubt[i]));
-        if (smallestRest < 1e-12 * squaredRest)
+            _squaredRest - (freeWithoutDoubt[i] == 0 ? 0 : _rest[i] * _rest[i] / freeWithoutDoubt[i]));
+        if (smallestRest < 1e-12 * _squaredRest)
             throw new CalculationException(
                 "Without one of the points, a line passes through all the others, to within rounding, so nothing " +
                 "shows the size of their noise");
@@ -306,7 +310,7 @@ public sealed class BayesianLinearRegression
         // along_k is normal with the variance S_k^2 + noise^2, and the rest is noise alone, in all n - 1 directions
         // from the mean. The height of the line has a flat prior, and integrating over it leaves the root(n)
         var variance = noise * noise;
-        var sum = (_rest.Length - 1) * Math.Log(2 * Math.PI * variance) + _rest.SquaredNorm / variance;
+        var sum = (_rest.Length - 1) * Math.Log(2 * Math.PI * variance) + _squaredRest / variance;
         for (var k = 0; k < _s.Length; k++)
         {
             var doubt = Doubt(k, noise);
@@ -315,6 +319,11 @@ public sealed class BayesianLinearRegression
 
         return -(sum + Math.Log(_rest.Length)) / 2;
     }
+
+    /// <summary>
+    /// The log of that density times noise^2. A large noise can be unlikely, and still add much to a variance.
+    /// </summary>
+    private double LogShareOfVariance(double noise) => LogDensityOfPoints(noise) + 2 * Math.Log(noise);
 
     /// <summary>Sizes of the noise in equal steps of its log, for this many points around a closest line.</summary>
     private double[] Noises(int points, double squaredRest, double highest)
@@ -327,15 +336,15 @@ public sealed class BayesianLinearRegression
         return [.. Enumerable.Range(0, count).Select(i => lowest * Math.Exp(i * StepOfLogNoise))];
     }
 
-    /// <summary>A size of the noise that is too large to count.</summary>
+    /// <summary>A size of the noise that is too large to count, even in a variance.</summary>
     private double HighestNoise()
     {
-        // at most, the noise is all that the line of the prior leaves. Upwards the same formula is more than
-        // d * (t - 1/2), and at root(30 / d) + 30 / d it has passed 30
-        var free = _rest.Length - 1 - _s.Length;
-        var all = Math.Sqrt((_rest.SquaredNorm + _along.SquaredNorm) / free);
+        // far above every S_k and all that the line of the prior leaves, the density falls as noise^-(n - 1), and
+        // times noise^2 as noise^-(n - 3). So in log(noise) it takes 30 / (n - 3) to fall by e^30, and at most 1 more
+        // because it falls more slowly at first
+        var all = Math.Sqrt(Math.Max(_s[0] * _s[0], _squaredRest + _along.SquaredNorm));
 
-        return all * Math.Exp(Math.Sqrt(Negligible / free) + Negligible / free);
+        return all * Math.Exp(1 + Negligible / (_rest.Length - 3));
     }
 
     private double Average(Func<double, double> value) =>
