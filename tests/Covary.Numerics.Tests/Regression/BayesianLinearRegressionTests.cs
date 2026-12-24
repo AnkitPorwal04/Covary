@@ -26,10 +26,8 @@ public class BayesianLinearRegressionTests
         Assert.Equal(4.46764586536987, slope.Quantile(0.975), 1e-11);
         Assert.Equal(0.937588142351756, slope.ProbabilityAbove(3), 1e-11);
         Assert.Equal(-8.37307784571051, fit.LogEvidence, 1e-11);
-
-        // sizes of the noise that are 1e13 times less likely than the best are left out, and these two miss them most
-        Assert.Equal(1.24486037194719, fit.NoiseStandardDeviation, 1e-8);
-        Assert.Equal(5.11980973427798, fit.PredictObservation(6).Variance, 1e-4);
+        Assert.Equal(1.24486037194719, fit.NoiseStandardDeviation, 1e-11);
+        Assert.Equal(5.11980973427798, fit.PredictObservation(6).Variance, 1e-10);
 
         Assert.Equal(71.4279211090695, fit.Predict(6).Mean, 1e-10);
         Assert.Equal(0.131077820742206, fit.Predict(6).CumulativeProbability(70), 1e-11);
@@ -72,6 +70,21 @@ public class BayesianLinearRegressionTests
 
             Assert.Equal(t - Math.Log(deviation), left[i], 1e-9);
         }
+    }
+
+    [Theory]
+    [InlineData(1e3, 0.378036200195703)]
+    [InlineData(1e6, 0.506160559192744)]
+    [InlineData(1e9, 0.607853352592178)]
+    [InlineData(1e20, 0.885930047483252)]
+    public void StandardDeviation_WhenThePriorIsWideAndThePointsAreFew_GrowsWithThePrior(double width, double expected)
+    {
+        // four points hardly rule out a large noise, and only the prior keeps the slope within bounds there
+        // expected values from mpmath, with 40 digits, by a sum over the noise far beyond where it counts
+        var prior = Normal.FromStandardDeviation(0, width);
+        var fit = BayesianLinearRegression.Fit([1, 2, 3, 4], [2.1, 3.9, 6.2, 7.8], prior);
+
+        Assert.Equal(expected, fit.Slope(0).StandardDeviation, 1e-11);
     }
 
     [Fact]
