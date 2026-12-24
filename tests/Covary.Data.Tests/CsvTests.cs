@@ -235,12 +235,25 @@ public class CsvTests
         Assert.Equal(Path.GetFullPath("nothing.csv"), error.FileName);
     }
 
-    [Fact]
-    public void Read_WhenAFileIsNotUtf8_ThrowsInsteadOfChangingTheText()
+    [Theory]
+    [InlineData("")]
+    [InlineData("\ufeff")] // the byte order mark that Excel puts first
+    public void Read_WhenAFileIsNotUtf8_ThrowsInsteadOfChangingTheText(string mark)
     {
         // e9 is an e with an accent in Western European files, and no letter on its own in UTF-8
-        WithFile([.. "name\ncaf"u8, 0xe9, .. "\n"u8], path =>
-            Assert.Throws<DecoderFallbackException>(() => Csv.Read(path, row => row.String("name")).ToList()));
+        WithFile([.. Encoding.UTF8.GetBytes($"{mark}name\ncaf"), 0xe9, .. "\n"u8], path =>
+        {
+            var error = Assert.Throws<InvalidDataException>(() => Csv.Read(path, row => row.String("name")).ToList());
+
+            Assert.Contains("readings.csv is not UTF-8", error.Message);
+        });
+    }
+
+    [Fact]
+    public void Read_WhenAFileStartsWithAByteOrderMark_FindsTheFirstColumn()
+    {
+        WithFile(Encoding.UTF8.GetBytes("\ufeffname\ncaf\u00e9\n"), path =>
+            Assert.Equal(["caf\u00e9"], Csv.Read(path, row => row.String("name"))));
     }
 
     private static void WithFile(ReadOnlySpan<byte> content, Action<string> test)

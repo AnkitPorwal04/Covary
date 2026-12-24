@@ -17,16 +17,18 @@ public static class Csv
     /// Reads each record of a file into your own type. Columns are found by name, so their order does not matter and
     /// the file can have others. The file is opened when you enumerate, and closed when you reach the end or stop.
     /// </summary>
-    /// <param name="path">Such as "readings.csv". The text has to be UTF-8, or start with a byte order mark.</param>
+    /// <param name="path">Such as "readings.csv". The text has to be UTF-8.</param>
     /// <param name="map">Makes your type from a record, such as row => row.Double("time").</param>
     /// <param name="missing">Texts that stand for a missing field, such as n/a.</param>
     /// <remarks>
     /// Each time you enumerate, the file is read again, so call ToList() if you need the records more than once. For
-    /// text in another encoding or in memory, pass a TextReader.
+    /// text in another encoding or in memory, pass a TextReader. That overload also says what counts as missing.
     /// </remarks>
-    /// <inheritdoc cref="Read{T}(TextReader, Func{CsvRow, T}, string[])" path="/exception[1]" />
+    /// <exception cref="InvalidDataException">
+    /// Thrown while enumerating, if the text is not UTF-8 or not valid CSV, does not have the columns, fields and
+    /// values asked for, or has two columns with a name asked for.
+    /// </exception>
     /// <exception cref="FileNotFoundException">There is no file at the path.</exception>
-    /// <exception cref="DecoderFallbackException">Thrown while enumerating, if the text is not UTF-8.</exception>
     public static IEnumerable<T> Read<T>(string path, Func<CsvRow, T> map, params string[] missing)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -69,8 +71,24 @@ public static class Csv
 
     private static IEnumerable<T> ReadFile<T>(string file, Func<CsvRow, T> map, HashSet<string> missing)
     {
-        using var input = new StreamReader(file, Utf8);
-        foreach (var record in ReadRecords(new CsvParser(input), map, missing)) yield return record;
+        // the parser skips a byte order mark. A StreamReader that finds one changes to .NET's own UTF-8
+        using var input = new StreamReader(file, Utf8, detectEncodingFromByteOrderMarks: false);
+        using var records = ReadRecords(new CsvParser(input), map, missing).GetEnumerator();
+
+        while (MoveNext()) yield return records.Current;
+
+        bool MoveNext()
+        {
+            try
+            {
+                return records.MoveNext();
+            }
+            catch (DecoderFallbackException error)
+            {
+                throw new InvalidDataException(
+                    $"{file} is not UTF-8. Save it as UTF-8, or pass a TextReader with its encoding", error);
+            }
+        }
     }
 
     private static IEnumerable<T> ReadRecords<T>(CsvParser parser, Func<CsvRow, T> map, HashSet<string> missing)
