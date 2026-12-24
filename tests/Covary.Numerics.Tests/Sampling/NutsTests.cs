@@ -64,6 +64,7 @@ public class NutsTests
             WithGradient(p => p[0]), [-1], [1], new Random(1), upper: [0], targetAcceptance: 0.99);
 
         Assert.All(draws.Values(p => p[0]), x => Assert.True(x < 0));
+        Assert.Equal(0, draws.PathsCutShort);
         Assert.Equal(-1, draws.Mean(p => p[0]), 0.1);
         Assert.Equal(1, draws.StandardDeviation(p => p[0]), 0.1);
     }
@@ -145,6 +146,10 @@ public class NutsTests
 
         // over 40 seeds this has a deviation of 0.7. Allow 2
         Assert.Equal(new StudentT(1).Quantile(0.95), draws.Quantile(p => p[0], 0.95), 1.4);
+
+        // from 1,000 away the density hardly pulls back, so a path is still on its way after 1,023 steps
+        Assert.InRange(draws.PathsCutShort, 1, 100);
+        Assert.Contains($"{draws.PathsCutShort} of 16000 paths were cut short after 1023 steps", draws.ToString());
     }
 
     [Fact]

@@ -65,7 +65,8 @@ public static class Nuts
     /// </example>
     /// <exception cref="CalculationException">
     /// The gradient does not fit the values, or one of them is not finite, or logDensity throws one of these or an
-    /// ArgumentException. The message names the point.
+    /// ArgumentException. The message names the point. The warm-up may try values that are far out, so there such
+    /// a point counts as a density of 0 instead.
     /// </exception>
     public static Draws Sample(
         Func<Vector<double>, Evaluation<double>> logDensity,
@@ -86,6 +87,7 @@ public static class Nuts
 
         var chains = new Matrix<double>[ChainStart.Chains];
         var diverged = new bool[ChainStart.Chains][];
+        var pathsCutShort = 0;
 
         for (var c = 0; c < chains.Length; c++)
         {
@@ -100,10 +102,11 @@ public static class Nuts
                 (y, density) = path.Next(y, density);
                 start.Limits.FromFree(y).AsSpan().CopyTo(chains[c].WritableRow(i));
                 diverged[c][i] = path.HasDiverged;
+                if (path.WasCutShort) pathsCutShort++;
             }
         }
 
-        return new Draws(chains, diverged);
+        return new Draws(chains, diverged, pathsCutShort);
     }
 
     /// <summary>

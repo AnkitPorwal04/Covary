@@ -34,13 +34,21 @@ public sealed class Draws
 
     /// <param name="chains">A row for each draw, and a column for each unknown.</param>
     /// <param name="diverged">Whether the path to each draw left the density, for a sampler that follows one.</param>
-    internal Draws(Matrix<double>[] chains, bool[][]? diverged = null)
+    /// <param name="pathsCutShort">How many of these paths ended before they turned back.</param>
+    internal Draws(Matrix<double>[] chains, bool[][]? diverged = null, int pathsCutShort = 0)
     {
         _chains = chains;
+        PathsCutShort = pathsCutShort;
         _diverged = [.. diverged?.SelectMany(chain => chain) ?? []];
         _unknowns = new Lazy<Convergence[]>(
             () => [.. Enumerable.Range(0, chains[0].Columns).Select(i => Convergence.Of(InChains(p => p[i])))]);
     }
+
+    /// <summary>
+    /// How many paths of Nuts were cut short after 1,023 steps. The draws are still right, but resemble each other
+    /// more, so more of them are needed. It is 0 for Metropolis, which follows no path.
+    /// </summary>
+    public int PathsCutShort { get; }
 
     private int Count => _chains.Length * _chains[0].Rows;
 
@@ -127,7 +135,11 @@ public sealed class Draws
             : "";
 
         var divergences = _diverged.Contains(true) ? $"\n{Divergences()}" : "";
-        return string.Join("\n", lines) + note + divergences;
+        var cutShort = PathsCutShort > 0
+            ? $"\n{PathsCutShort} of {Count} paths were cut short after {HamiltonianPath.MostSteps} steps, which is " +
+                "slow, but not wrong"
+            : "";
+        return string.Join("\n", lines) + note + divergences + cutShort;
     }
 
     private string[] RowOf(int unknown, Convergence convergence)
