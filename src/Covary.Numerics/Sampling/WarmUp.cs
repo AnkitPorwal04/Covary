@@ -15,6 +15,7 @@ internal sealed class WarmUp
 
     private readonly int _shapeSteps;
     private readonly double _acceptanceGoal;
+    private readonly double _gain;
     private readonly double _usualLogSize;
     private readonly double _stepsForOneDraw;
 
@@ -42,6 +43,11 @@ internal sealed class WarmUp
         while (_shapeSteps >> (_stretchesLeft + 1) >= ShortestStretch) _stretchesLeft++;
 
         _acceptanceGoal = acceptanceGoal;
+
+        // close to 1 the acceptance hardly changes with the size, so above 0.95 learn faster, or the size stays too
+        // long. With a gain above 3, a few steps that fail could leave it far too short
+        _gain = Math.Clamp((1 - 0.95) / (1 - acceptanceGoal), 1, 3);
+
         _stepsForOneDraw = stepsForOneDraw;
         _usualLogSize = Math.Log(usualSize);
         _logSize = _usualLogSize;
@@ -60,7 +66,7 @@ internal sealed class WarmUp
         _stepsWithShape++;
 
         // too many accepted means that the steps are too short, so make them longer, by less and less (Robbins-Monro)
-        _logSize += (acceptance - _acceptanceGoal) / Math.Pow(_stepsWithShape, 0.6);
+        _logSize += _gain * (acceptance - _acceptanceGoal) / Math.Pow(_stepsWithShape, 0.6);
 
         // the last quarter of the warm-up only learns the size
         if (_steps > _shapeSteps) return;

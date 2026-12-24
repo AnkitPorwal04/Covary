@@ -37,7 +37,7 @@ public static class Nuts
     /// </param>
     /// <param name="targetAcceptance">
     /// The share of steps to accept, above 0 and below 1. More takes shorter steps, which are slower, and can follow a
-    /// density that bends more sharply.
+    /// density that bends more sharply. Above 0.99 the warm-up only comes close to it.
     /// </param>
     /// <remarks>
     /// Choose this over Metropolis for more than about 10 unknowns. It suits up to about 200, and none that are whole

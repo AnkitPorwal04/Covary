@@ -245,6 +245,26 @@ public class NutsTests
         Assert.Equal(0.798, HalfNormal(0.99).Mean(p => p[0]), 0.05);
     }
 
+    [Fact]
+    public void Sample_WhenTheTargetAcceptanceIsCloserToOne_TakesShorterSteps()
+    {
+        int CallsWith(double targetAcceptance)
+        {
+            var calls = 0;
+            Nuts.Sample(
+                p =>
+                {
+                    calls++;
+                    return new Evaluation<double>(-p[0] * p[0] / 2, -p);
+                },
+                [1], [1], new Random(1), lower: [0], targetAcceptance: targetAcceptance);
+            return calls;
+        }
+
+        // over 40 seeds 0.999 took 1.46 times as many calls. If the warm-up did not reach so high, it would be 1.1
+        Assert.True(CallsWith(0.999) > 1.25 * CallsWith(0.99));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
