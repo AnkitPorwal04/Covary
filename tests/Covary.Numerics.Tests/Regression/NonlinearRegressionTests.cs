@@ -387,6 +387,45 @@ public class NonlinearRegressionTests
         Assert.Equal(Math.Sqrt(3.0 / 2), fit.ResidualStandardDeviation, 1e-15);
     }
 
+    // ----- when the points are far from the curve ------
+
+    [Fact]
+    public void Fit_WhenThePointsAreFarFromTheCurve_FindsTheMinimumFromEveryStart()
+    {
+        // the closest wave, from mpmath with 30 digits. The second derivatives of the curve matter as much as the
+        // first ones here, so a whole Gauss-Newton step from beside the answer goes about 35 times too far
+        double[] x = [1.0, 6.0, 4.4, 6.2, 0.1, 5.2];
+        double[] y = [-2.8, 3.8, -0.5, 0.8, 8.5, 1.8];
+        double[] errors = [9.4, 1, 0.1, 0.4, 1, 1];
+        double[] expected = [2.210766639, 1.066417942, 1.373581052];
+
+        var random = new Random(1);
+        for (var start = 0; start < 200; start++)
+        {
+            double[] near = [.. expected.Select(p => p * (0.95 + 0.1 * random.NextDouble()))];
+
+            var fit = NonlinearRegression.Fit(x, y, errors, (x, p) => p[0] * Dual.Sin(p[1] * x + p[2]), near);
+
+            AssertClose(expected, fit.Parameters, 1e-5);
+        }
+    }
+
+    [Theory]
+    [InlineData(1e-5, 0.01, true)]
+    [InlineData(1e-5, 0.02, false)] // |r| rises by 2e-4 of itself, where 1e-4 is allowed
+    [InlineData(1e-4, 0.004, true)]
+    [InlineData(1e-4, 0.006, false)] // the curve moves by 6e-7, where root(1000 * 2.2e-16) = 4.7e-7 is allowed
+    public void Fit_WhenTheLastStepIsTooLong_KeepsTheAnswerIfThatIsLittle(double slope, double step, bool isLittle)
+    {
+        // the curve gives slope * p and p^2 / 2 for the y 0 and -1, so p = 0 is closest. Next to that, the Gauss-Newton
+        // step is -p / slope^2, which is -step. It moves the curve by slope * step, and |r| from 1 to 1 + step^2 / 2
+        NonlinearRegression Fit() => NonlinearRegression.Fit(
+            [0, 1], [0, -1], (x, p) => x == 0 ? slope * p[0] : p[0] * p[0] / 2, [step * slope * slope]);
+
+        if (isLittle) Assert.Equal(0, Fit().Parameters[0], 1e-10);
+        else Assert.Contains("did not converge", Assert.Throws<CalculationException>(Fit).Message);
+    }
+
     // ----- points with errors of their own ------
 
     [Fact]
@@ -591,6 +630,16 @@ public class NonlinearRegressionTests
         // the points lie on 2 * x, but the curve only has a value for p below 1, so the search is stuck there
         var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
             [1, 2, 3], [2, 4, 6], (x, p) => p[0] < 1 ? p[0] * x : double.NaN, [0.5]));
+
+        Assert.Contains("did not converge", error.Message);
+    }
+
+    [Fact]
+    public void Fit_WhenTheCurveHasNoValueAfterTheLastStep_Throws()
+    {
+        // as in Fit_WhenTheLastStepIsTooLong, but the step from 1e-12 to -0.01 ends where the curve has no value
+        var error = Assert.Throws<CalculationException>(() => NonlinearRegression.Fit(
+            [0, 1], [0, -1], (x, p) => x == 0 ? p[0] / 1e5 : p[0] < 0 ? double.NaN : p[0] * p[0] / 2, [1e-12]));
 
         Assert.Contains("did not converge", error.Message);
     }

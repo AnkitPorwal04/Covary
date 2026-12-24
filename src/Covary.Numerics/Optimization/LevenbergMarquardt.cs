@@ -102,8 +102,8 @@ internal static class LevenbergMarquardt
     }
 
     /// <summary>
-    /// Takes one last step, after checking that |r| is flat where no step helps, and that no other parameters nearby
-    /// give the same curve. A maximum is flat too, so a start exactly on one stays there.
+    /// Takes one last step if it helps, after checking that |r| is flat, and that no other parameters nearby give the
+    /// same curve. A maximum is flat too, so a start exactly on one stays there.
     /// </summary>
     private static (Vector<double> Parameters, Vector<double> Residuals, Qr<double> Jacobian) Finish(
         Func<Vector<Dual>, Vector<Dual>> curve,
@@ -143,12 +143,15 @@ internal static class LevenbergMarquardt
         // |r| is flat at its minimum, so it only shows half of the digits of the parameters. This step finds the rest
         var answer = parameters + step;
         var answerResiduals = y - Jacobian.ValueAt(curve, answer);
+        if (answerResiduals.Norm <= residuals.Norm + rounding) return (answer, answerResiduals, qr);
 
-        // if it makes the fit worse, rounding alone moves the parameters far, so the points do not settle them
-        // !(a <= b) and not a > b, so that NaN is refused too
-        if (!(answerResiduals.Norm <= residuals.Norm + rounding)) throw NotConverged(parameters);
+        // the step leaves out the second derivatives of the curve. They matter where the points are far from it, and
+        // the step can then be too long and make the fit a little worse, so keep the parameters from before it
+        // a hundredth of a standard error raises |r| by less than 1e-4 of itself. If it rises by more, rounding alone
+        // moves the parameters far, so the points do not settle them. False for NaN, which is refused too
+        if (answerResiduals.Norm <= residuals.Norm * (1 + 1e-4)) return (parameters, residuals, qr);
 
-        return (answer, answerResiduals, qr);
+        throw NotConverged(parameters);
     }
 
     private static void CheckFiniteStart(Vector<double> values)
